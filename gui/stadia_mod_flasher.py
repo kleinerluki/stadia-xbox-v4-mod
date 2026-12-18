@@ -245,7 +245,7 @@ class StadiaModFlasherApp(ctk.CTk):
             c_dev,
             text="",
             text_color="#9CA3AF",
-            font=ctk.CTkFont(size=11.5),
+            font=ctk.CTkFont(size=11),
             justify="left",
             wraplength=680,
         )
@@ -254,16 +254,16 @@ class StadiaModFlasherApp(ctk.CTk):
         links_row = ctk.CTkFrame(c_dev, fg_color="transparent")
         links_row.grid(row=3, column=0, padx=16, pady=(0, 12), sticky="w")
         self.btn_link_v23 = ctk.CTkButton(links_row, text="", height=26, fg_color="#1F2937", hover_color="#374151",
-                                          font=ctk.CTkFont(size=11.5), command=lambda: webbrowser.open(URLS["v23"]))
+                                          font=ctk.CTkFont(size=11), command=lambda: webbrowser.open(URLS["v23"]))
         self.btn_link_v23.pack(side="left", padx=(0, 8))
         self.btn_link_fuse = ctk.CTkButton(links_row, text="", height=26, fg_color="#1F2937", hover_color="#374151",
-                                           font=ctk.CTkFont(size=11.5), command=lambda: webbrowser.open(URLS["fuse"]))
+                                           font=ctk.CTkFont(size=11), command=lambda: webbrowser.open(URLS["fuse"]))
         self.btn_link_fuse.pack(side="left", padx=(0, 8))
         self.btn_link_fl = ctk.CTkButton(links_row, text="", height=26, fg_color="#1F2937", hover_color="#374151",
-                                         font=ctk.CTkFont(size=11.5), command=lambda: webbrowser.open(URLS["flasher"]))
+                                         font=ctk.CTkFont(size=11), command=lambda: webbrowser.open(URLS["flasher"]))
         self.btn_link_fl.pack(side="left", padx=(0, 8))
         self.btn_link_repo = ctk.CTkButton(links_row, text="", height=26, fg_color="#1F2937", hover_color="#374151",
-                                           font=ctk.CTkFont(size=11.5), command=lambda: webbrowser.open(URLS["repo"]))
+                                           font=ctk.CTkFont(size=11), command=lambda: webbrowser.open(URLS["repo"]))
         self.btn_link_repo.pack(side="left")
 
         # Card 2: File Selection
@@ -282,7 +282,7 @@ class StadiaModFlasherApp(ctk.CTk):
         self.btn_fw = ctk.CTkButton(c_files, text="", width=115, command=self._browse_fw)
         self.btn_fw.grid(row=2, column=1, padx=(0, 16), pady=(0, 2))
 
-        self.lbl_fw_status = ctk.CTkLabel(c_files, text="", font=ctk.CTkFont(size=11.5), text_color="#9CA3AF")
+        self.lbl_fw_status = ctk.CTkLabel(c_files, text="", font=ctk.CTkFont(size=11), text_color="#9CA3AF")
         self.lbl_fw_status.grid(row=3, column=0, columnspan=2, padx=16, pady=(0, 8), sticky="w")
 
         self.lbl_fl = ctk.CTkLabel(c_files, text="", font=ctk.CTkFont(size=12))
@@ -293,7 +293,7 @@ class StadiaModFlasherApp(ctk.CTk):
         self.btn_fl = ctk.CTkButton(c_files, text="", width=115, command=self._browse_fl)
         self.btn_fl.grid(row=5, column=1, padx=(0, 16), pady=(0, 2))
 
-        self.lbl_fl_status = ctk.CTkLabel(c_files, text="", font=ctk.CTkFont(size=11.5), text_color="#9CA3AF")
+        self.lbl_fl_status = ctk.CTkLabel(c_files, text="", font=ctk.CTkFont(size=11), text_color="#9CA3AF")
         self.lbl_fl_status.grid(row=6, column=0, columnspan=2, padx=16, pady=(0, 12), sticky="w")
 
         # Card 3: Mod Settings
@@ -324,7 +324,7 @@ class StadiaModFlasherApp(ctk.CTk):
             c_mod,
             text="",
             text_color="#93C5FD",
-            font=ctk.CTkFont(size=11.5),
+            font=ctk.CTkFont(size=11),
             justify="left",
             wraplength=680,
         )
@@ -365,7 +365,7 @@ class StadiaModFlasherApp(ctk.CTk):
 
         self.log_box = ctk.CTkTextbox(
             c_act,
-            font=ctk.CTkFont(family="Consolas" if sys.platform == "win32" else "monospace", size=11.5),
+            font=ctk.CTkFont(family="Consolas" if sys.platform == "win32" else "monospace", size=11),
             state="disabled",
             height=130,
         )
