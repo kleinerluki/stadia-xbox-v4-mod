@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""
+Builds v2.3-xbox-v4.3-mod.bin from C + Thumb-2 assembly source on top of v2.3-final.bin.
+
+Requirements: clang, arm-none-eabi-as, arm-none-eabi-ld, arm-none-eabi-objcopy, arm-none-eabi-objdump, arm-none-eabi-nm
+
+Usage:
+    python3 src/build_v4.py path/to/v2.3-final.bin [output.bin]
+"""
+
+import argparse
+import hashlib
+import os
+import struct
+import subprocess
+import tempfile
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+VMA_BASE = 0x60040000
+PAYLOAD_OFF = 0x106120
+PAYLOAD_MAX = 0x0EE0
+
+
+def encode_thumb_bl(src_vma: int, dst_vma: int) -> bytes:
+    dst_vma &= ~1
+    offset = dst_vma - (src_vma + 4)
+    assert -(1 << 24) <= offset < (1 << 24) and (offset & 1) == 0, f"BL out of range: {offset:#x}"
+    s = (offset >> 24) & 1
+    i1 = (offset >> 23) & 1
+    i2 = (offset >> 22) & 1
+    j1 = (~(i1 ^ s)) & 1
+    j2 = (~(i2 ^ s)) & 1
+    imm10 = (offset >> 12) & 0x3FF
+    imm11 = (offset >> 1) & 0x7FF
+    hw1 = 0xF000 | (s << 10) | imm10
+    hw2 = 0xD000 | (j1 << 13) | (1 << 12) | (j2 << 11) | imm11
+    return struct.pack("<HH", hw1, hw2)
+
+
+def run(cmd):
+    return subprocess.check_output(cmd, text=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Compile C+ASM mod and patch v2.3-final.bin")
+    parser.add_argument("input", help="Path to unmodified wxl0055 v2.3-final.bin")
+    parser.add_argument("output", nargs="?", default="v2.3-xbox-v4.3-mod.bin", help="Output .bin path")
+    args = parser.parse_args()
+
+    c_src = os.path.join(SCRIPT_DIR, "stadia_v4_mod.c")
+    s_src = os.path.join(SCRIPT_DIR, "stadia_v4_stubs.s")
+    ld_scr = os.path.join(SCRIPT_DIR, "link.ld")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        c_obj = os.path.join(tmp, "stadia_v4_mod.o")
+        s_obj = os.path.join(tmp, "stadia_v4_stubs.o")
+        elf = os.path.join(tmp, "stadia_v4.elf")
+        raw_bin = os.path.join(tmp, "stadia_v4.bin")
+
+        run([
+            "clang", "--target=thumbv7em-none-eabi", "-mcpu=cortex-m7", "-mthumb",
+            "-mfloat-abi=soft", "-Os", "-Wall", "-Wextra", "-Werror",
+            "-ffreestanding", "-fno-builtin", "-fno-stack-protector", "-fno-exceptions",
+            "-ffunction-sections", "-fdata-sections", "-c", c_src, "-o", c_obj,
+        ])
+        run(["arm-none-eabi-as", "-mcpu=cortex-m7", "-mthumb", s_src, "-o", s_obj])
+        run([
+            "arm-none-eabi-ld", "-T", ld_scr, "--gc-sections",
+            "-u", "ble_send_input_v4", "-u", "usb_send_input_v4",
+            "--no-warn-rwx-segments", "-o", elf, s_obj, c_obj,
+        ])
+
+        nm_out = run(["arm-none-eabi-nm", "-n", elf])
+        syms = {}
+        for line in nm_out.splitlines():
+            parts = line.split()
+            if len(parts) == 2 and parts[0] == "U":
+                raise RuntimeError(f"Undefined symbol: {parts[1]}")
+            if len(parts) == 3:
+                syms[parts[2]] = int(parts[0], 16)
+
+        run(["arm-none-eabi-objcopy", "-O", "binary", elf, raw_bin])
+        with open(raw_bin, "rb") as f:
+            payload = f.read()
+        assert len(payload) <= PAYLOAD_MAX, f"Payload too large: {len(payload)}"
+
+        dis_elf = run(["arm-none-eabi-objdump", "-d", elf])
+        for bad in ["vldr", "vstr", "vmov", "vmul", "vadd", "vsub", "vdiv", "vcvt", "vpush", "vpop"]:
+            assert bad not in dis_elf, f"Unexpected FPU instruction '{bad}'!"
+
+    with open(args.input, "rb") as f:
+        fw = bytearray(f.read())
+    assert len(fw) == 0x107008, f"Unexpected v2.3-final.bin size: {len(fw):#x}"
+    assert fw[PAYLOAD_OFF:PAYLOAD_OFF + len(payload)] == b"\xff" * len(payload)
+
+    def patch(off: int, expected: bytes, new: bytes, desc: str):
+        actual = bytes(fw[off:off + len(expected)])
+        assert actual == expected, f"Mismatch at 0x{off:06x} ({desc})"
+        fw[off:off + len(new)] = new
+
+    fw[PAYLOAD_OFF:PAYLOAD_OFF + len(payload)] = payload
+
+    patch(0x00c1d8, struct.pack("<I", 0x601423b1), struct.pack("<I", syms["ble_send_input_v4"] | 1), "BLE input")
+    patch(0x00c480, struct.pack("<I", 0x60142281), struct.pack("<I", syms["usb_send_input_v4"] | 1), "USB input")
+    patch(0x0294e8, bytes.fromhex("23f04003"), bytes.fromhex("23f00803"), "ADV_IND 0x1812 + Flags")
+    patch(0x029468, bytes.fromhex("23f00203"), encode_thumb_bl(0x60069468, syms["scan_rsp_mask_fix"]), "SCAN_RSP mask")
+    patch(0x040f10, bytes.fromhex("fff7a6ff"), encode_thumb_bl(0x60080f10, syms["scan_rsp_patch"]), "SCAN_RSP name")
+    patch(0x041034, bytes.fromhex("2846"), bytes.fromhex("2de0"), "GAP skip suffix")
+    patch(0x0410b0, struct.pack("<I", 0x60126307), struct.pack("<I", syms["xbox_name_str"]), "GAP name ptr")
+    patch(0x041144, bytes.fromhex("7760dcf77dfc"),
+          bytes.fromhex("00bf") + encode_thumb_bl(0x60081146, syms["adv_ind_patch"]), "ADV_IND MS Mfr Data")
+    patch(0x041c28, struct.pack("<I", 0x6012651a), struct.pack("<I", syms["ms_mfg_str"]), "DIS Manufacturer")
+    patch(0x041ae4, bytes.fromhex("c4f81431"), encode_thumb_bl(0x60081ae4, syms["dis_model_patch"]), "DIS Model")
+    patch(0x0cb22c, b"\x08", b"\x0c", "GATT 0x2A4C")
+    patch(0x0cb31c, b"\x0a", b"\x0e", "GATT 0x2A4E")
+    patch(0x0c40a8, struct.pack("<I", 12500), struct.pack("<I", 6000), "JoyMidDzMilli 6.0%")
+    patch(0x0c40c8, struct.pack("<I", 5000), struct.pack("<I", 2000), "JoyEndDzMilli 2.0%")
+    patch(0x0c3fe8, struct.pack("<I", 10000), struct.pack("<I", 2500), "TrRestDzMilli 2.5%")
+    patch(0x0c4008, struct.pack("<I", 5000), struct.pack("<I", 2000), "TrPullDzMilli 2.0%")
+    patch(0x0c4048, struct.pack("<I", 10000), struct.pack("<I", 4000), "TrRestDzAdjMl 4.0%")
+    patch(0x0c41a8, struct.pack("<I", 0), struct.pack("<I", 1), "SupportNoBat")
+    patch(0x0c3f88, struct.pack("<I", 1), struct.pack("<I", 0), "BugReportCombo")
+
+    with open(args.output, "wb") as f:
+        f.write(fw)
+    print(f"Built {args.output} ({len(fw)} bytes, payload {len(payload)} bytes)")
+    print(f"SHA-256: {hashlib.sha256(fw).hexdigest()}")
+
+
+if __name__ == "__main__":
+    main()
