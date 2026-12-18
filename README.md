@@ -54,11 +54,20 @@ The Stadia controller's `TI LP5562` LED driver physically has **Red, Amber/Orang
 
 ## Quick Start (Windows, No Compiler Needed)
 
-### Prerequisites
+### Option A — Windows GUI Tool (Recommended, German & English, No PowerShell Needed)
+Download **`StadiaModFlasher-Windows-x64.zip`** from the [Releases page](https://github.com/kleinerluki/stadia-xbox-v4-mod/releases), extract it, and run **`StadiaModFlasher.exe`**:
+- **Bilingual UI:** Switch seamlessly between **Deutsch (DE)** and **English (EN)** in the top right.
+- **Zero-Driver Native HID + WinUSB Support:** Works on fresh Windows 10/11 PCs (native `hidapi`) *and* PCs that already installed WinUSB via Zadig.
+- **Live Customizer:** Drag sliders for **Stick** (`6.0%` default) & **Trigger** (`2.5%` default) deadzones, save a patched `.bin` offline, or **Patch & Flash** in one click.
+- **License-Clean:** Contains `StadiaModFlasher.exe`, `patch_v23.py`, `HOW_TO_USE.txt`, `README.md`, and `LICENSE` — no Google or `wxl0055` binaries bundled. Just select your own `v2.3-final.bin` and `restricted_ivt_flashloader.bin` (or drop them in the same folder for auto-detection).
+
+### Option B — CLI / PowerShell Method
+
+#### Prerequisites
 1. An **`FR`-unlocked** Google Stadia Controller (`FR Blank RT Family` in SDP mode). See [`wxl0055/stadia-fuse-tool`](https://github.com/wxl0055/stadia-fuse-tool) *(note: `FR` unlock is irreversible — proceed at your own risk)*.
 2. Download the unmodified **`v2.3-final.bin`** from [`wxl0055/stadia-xbox-controller-firmware`](https://github.com/wxl0055/stadia-xbox-controller-firmware) *(personal, non-commercial use only)*.
-3. Download and extract **`StadiaFlashTool.zip`** from [`wxl0055/stadia-xbox-flasher`](https://github.com/wxl0055/stadia-xbox-flasher) *(install the WinUSB drivers via Zadig as documented there)*.
-   - **Note:** `StadiaFlashTool.exe` is in **Chinese** and enforces the unmodified `v2.3-final.bin` SHA-256 hash, so you cannot flash modified binaries through its GUI. Instead, we use the `stadiatool.py` CLI bundled inside `_internal\stadiatool\` via PowerShell.
+3. Download and extract **`StadiaFlashTool.zip`** from [`wxl0055/stadia-xbox-flasher`](https://github.com/wxl0055/stadia-xbox-flasher) *(contains `restricted_ivt_flashloader.bin` and `stadiatool.py`)*.
+   - **Note:** `StadiaFlashTool.exe` is in **Chinese** and enforces the unmodified `v2.3-final.bin` SHA-256 hash, so you cannot flash modified binaries through its GUI. Use **`StadiaModFlasher.exe`** above or the `stadiatool.py` CLI via PowerShell below.
 4. Python 3 installed on Windows (with `pyusb` if running `stadiatool.py` directly: `pip install pyusb`; `libusb-1.0.dll` is already included in `StadiaFlashTool\_internal\`).
 
 ### Step 1 — Patch `v2.3-final.bin` Locally

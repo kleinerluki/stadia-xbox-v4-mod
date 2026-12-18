@@ -75,6 +75,47 @@ def apply_patch(fw: bytearray, off: int, expected: bytes, new: bytes, desc: str)
     fw[off:off + len(new)] = new
 
 
+def patch_firmware_bytes(data: bytes, stick_dz: float = 6.0, trigger_dz: float = 2.5) -> tuple[bytes, str]:
+    """Patch unmodified v2.3-final.bin bytes and return (patched_bytes, sha256_hex)."""
+    if not (1.0 <= stick_dz <= 25.0):
+        raise ValueError("Stick deadzone must be between 1.0% and 25.0%")
+    if not (0.5 <= trigger_dz <= 20.0):
+        raise ValueError("Trigger deadzone must be between 0.5% and 20.0%")
+
+    in_sha = hashlib.sha256(data).hexdigest()
+    if in_sha != V23_FINAL_SHA256:
+        raise ValueError(
+            f"Input SHA-256 mismatch!\n"
+            f"  Got     : {in_sha}\n"
+            f"  Expected: {V23_FINAL_SHA256} (unmodified wxl0055 v2.3-final.bin)"
+        )
+
+    payload = base64.b64decode(PAYLOAD_B64)
+    fw = bytearray(data)
+
+    if fw[PAYLOAD_OFF:PAYLOAD_OFF + len(payload)] != b"\xff" * len(payload):
+        raise RuntimeError("Target flash payload region is not empty (0xFF).")
+    fw[PAYLOAD_OFF:PAYLOAD_OFF + len(payload)] = payload
+
+    for off, exp_hex, new_hex, desc in FIXED_PATCHES:
+        apply_patch(fw, off, bytes.fromhex(exp_hex), bytes.fromhex(new_hex), desc)
+
+    stick_milli = int(round(stick_dz * 1000))
+    trig_milli = int(round(trigger_dz * 1000))
+    trig_adj_milli = max(trig_milli + 1500, 4000)
+
+    apply_patch(fw, 0x0c40a8, struct.pack("<I", 12500), struct.pack("<I", stick_milli),
+                f"KVS JoyMidDzMilli -> {stick_dz:.1f}%")
+    apply_patch(fw, 0x0c3fe8, struct.pack("<I", 10000), struct.pack("<I", trig_milli),
+                f"KVS TrRestDzMilli -> {trigger_dz:.1f}%")
+    apply_patch(fw, 0x0c4048, struct.pack("<I", 10000), struct.pack("<I", trig_adj_milli),
+                f"KVS TrRestDzAdjMl -> {trig_adj_milli / 1000:.1f}%")
+
+    out_bytes = bytes(fw)
+    out_sha = hashlib.sha256(out_bytes).hexdigest()
+    return out_bytes, out_sha
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Patch wxl0055 v2.3-final.bin into v2.3-xbox-v4.3-mod.bin (no compiler needed)."
@@ -87,48 +128,18 @@ def main() -> None:
                         help="Resting trigger deadzone in percent (default: 2.5, stock: 10.0)")
     args = parser.parse_args()
 
-    if not (1.0 <= args.stick_dz <= 25.0):
-        sys.exit("Error: --stick-dz must be between 1.0 and 25.0")
-    if not (0.5 <= args.trigger_dz <= 20.0):
-        sys.exit("Error: --trigger-dz must be between 0.5 and 20.0")
-
     with open(args.input, "rb") as f:
         data = f.read()
 
-    in_sha = hashlib.sha256(data).hexdigest()
-    if in_sha != V23_FINAL_SHA256:
-        sys.exit(
-            f"Error: input SHA-256 mismatch!\n"
-            f"  Got     : {in_sha}\n"
-            f"  Expected: {V23_FINAL_SHA256} (unmodified wxl0055 v2.3-final.bin)"
-        )
-
-    payload = base64.b64decode(PAYLOAD_B64)
-    fw = bytearray(data)
-
-    if fw[PAYLOAD_OFF:PAYLOAD_OFF + len(payload)] != b"\xff" * len(payload):
-        sys.exit("Error: target flash payload region is not empty (0xFF).")
-    fw[PAYLOAD_OFF:PAYLOAD_OFF + len(payload)] = payload
-
-    for off, exp_hex, new_hex, desc in FIXED_PATCHES:
-        apply_patch(fw, off, bytes.fromhex(exp_hex), bytes.fromhex(new_hex), desc)
-
-    stick_milli = int(round(args.stick_dz * 1000))
-    trig_milli = int(round(args.trigger_dz * 1000))
-    trig_adj_milli = max(trig_milli + 1500, 4000)
-
-    apply_patch(fw, 0x0c40a8, struct.pack("<I", 12500), struct.pack("<I", stick_milli),
-                f"KVS JoyMidDzMilli -> {args.stick_dz:.1f}%")
-    apply_patch(fw, 0x0c3fe8, struct.pack("<I", 10000), struct.pack("<I", trig_milli),
-                f"KVS TrRestDzMilli -> {args.trigger_dz:.1f}%")
-    apply_patch(fw, 0x0c4048, struct.pack("<I", 10000), struct.pack("<I", trig_adj_milli),
-                f"KVS TrRestDzAdjMl -> {trig_adj_milli / 1000:.1f}%")
+    try:
+        out_bytes, out_sha = patch_firmware_bytes(data, stick_dz=args.stick_dz, trigger_dz=args.trigger_dz)
+    except Exception as exc:
+        sys.exit(f"Error: {exc}")
 
     with open(args.output, "wb") as f:
-        f.write(fw)
+        f.write(out_bytes)
 
-    out_sha = hashlib.sha256(fw).hexdigest()
-    print(f"Successfully patched: {args.output} ({len(fw)} bytes)")
+    print(f"Successfully patched: {args.output} ({len(out_bytes)} bytes)")
     print(f"  Stick inner deadzone : {args.stick_dz:.1f}% (stock 12.5%)")
     print(f"  Trigger rest deadzone: {args.trigger_dz:.1f}% (stock 10.0%)")
     print(f"  Output SHA-256       : {out_sha}")

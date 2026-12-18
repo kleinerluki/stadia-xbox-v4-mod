@@ -1,0 +1,71 @@
+====================================================================
+Stadia Xbox Mod Flasher v4.3 — Quick Start (Deutsch / English)
+====================================================================
+
+[DEUTSCH]
+Hinweis zur Lizenz:
+Diese ZIP enthaelt KEINE proprietaeren Google- oder wxl0055-Binaries.
+Du benoetigst zusaetzlich zwei Dateien (einmalig herunterladen):
+  1. v2.3-final.bin
+     -> https://github.com/wxl0055/stadia-xbox-controller-firmware
+  2. restricted_ivt_flashloader.bin (im Ordner _internal\stadiatool\data\)
+     -> https://github.com/wxl0055/stadia-xbox-flasher
+
+Voraussetzung:
+  Dein Stadia-Controller muss bereits FR-entsperrt sein ("FR Blank RT Family").
+  (Siehe https://github.com/wxl0055/stadia-fuse-tool — irreversibel, auf eigene Gefahr!)
+
+So geht's:
+  1. StadiaModFlasher.exe starten (Sprache oben rechts: DE / EN).
+  2. v2.3-final.bin und restricted_ivt_flashloader.bin auswaehlen
+     (oder einfach in denselben Ordner wie die .exe legen -> Auto-Erkennung).
+  3. Wunsch-Deadzones per Schieberegler waehlen (Standard: 6,0 % Stick / 2,5 % Trigger).
+  4. Controller in den SDP-Modus bringen:
+     - Controller ausstecken & ausschalten (Stadia-Taste ~4 Sek. halten).
+     - ··· (Options) gedrueckt halten + USB-C an PC anstecken -> Windows-Sound abwarten.
+     - Loslassen, dann ··· + Assistant + A + Y gleichzeitig druecken -> Sound abwarten.
+  5. Auf "Patchen & Controller flashen" klicken und warten, bis "Done!" erscheint.
+  6. Koppeln per Bluetooth: Stadia + Y halten (oranges Blinken).
+
+LED-Modi & Zusatztasten nach dem Flash:
+  - Start-Licht: Normales Standard-Weiss (Modus 0)
+  - Google Assistant kurz tippen: LED-Modi wechseln
+      0 = Standard-Weiss | 1 = Rumble+Trigger | 2 = Kino (nur Rumble) | 3 = Aus
+  - Google Assistant gedrueckt halten: Sniper-Modus (50 % rechter Stick)
+  - Capture-Taste: Xbox Share (BLE)
+
+--------------------------------------------------------------------
+
+[ENGLISH]
+License Notice:
+This ZIP contains NO proprietary Google or wxl0055 firmware binaries.
+You need two external files (download once):
+  1. v2.3-final.bin
+     -> https://github.com/wxl0055/stadia-xbox-controller-firmware
+  2. restricted_ivt_flashloader.bin (inside _internal\stadiatool\data\)
+     -> https://github.com/wxl0055/stadia-xbox-flasher
+
+Prerequisite:
+  Your Stadia Controller must already be FR-unlocked ("FR Blank RT Family").
+  (See https://github.com/wxl0055/stadia-fuse-tool — irreversible, at your own risk!)
+
+Steps:
+  1. Launch StadiaModFlasher.exe (toggle DE / EN in the top right).
+  2. Select v2.3-final.bin and restricted_ivt_flashloader.bin
+     (or place them in the same folder as the .exe for auto-detection).
+  3. Adjust Stick & Trigger deadzones (default: 6.0% Stick / 2.5% Trigger).
+  4. Put controller into SDP mode:
+     - Unplug & power off (hold Stadia button ~4s if needed).
+     - Hold ··· (Options) while plugging USB-C into PC -> wait for Windows sound.
+     - Release, then press ··· + Assistant + A + Y simultaneously -> wait for sound.
+  5. Click "Patch & Flash Controller" and wait until "Done!" appears.
+  6. Pair via Bluetooth: hold Stadia + Y (orange blink).
+
+Controls After Flashing:
+  - Default light on boot: Standard White (Mode 0)
+  - Short-tap Google Assistant: Cycle LED modes
+      0 = Standard White | 1 = Rumble+Trigger | 2 = Dark-Room (Rumble only) | 3 = Off
+  - Hold Google Assistant: Sniper Mode (50% right-stick precision)
+  - Capture button: Xbox Share (BLE)
+
+Repo & Source: https://github.com/kleinerluki/stadia-xbox-v4-mod

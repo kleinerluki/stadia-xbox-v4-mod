@@ -1,5 +1,10 @@
 *.bin
 *.o
 *.elf
+*.spec
+*.zip
+dist/
+build/
+release_stage/
 __pycache__/
 *.pyc

@@ -1,0 +1,65 @@
+name: Build Windows GUI Flasher
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r gui/requirements.txt pyinstaller
+
+      - name: Build StadiaModFlasher.exe
+        run: |
+          pyinstaller --noconfirm --clean --onefile --windowed `
+            --name StadiaModFlasher `
+            --paths . `
+            --paths gui `
+            --collect-all customtkinter `
+            --collect-all libusb_package `
+            --hidden-import hid `
+            --hidden-import usb.backend.libusb1 `
+            gui/stadia_mod_flasher.py
+
+      - name: Package license-clean Windows ZIP
+        shell: pwsh
+        run: |
+          $stage = "release_stage"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item "dist\StadiaModFlasher.exe" "$stage\"
+          Copy-Item "patch_v23.py" "$stage\"
+          Copy-Item "gui\HOW_TO_USE.txt" "$stage\"
+          Copy-Item "README.md" "$stage\"
+          Copy-Item "LICENSE" "$stage\"
+          Compress-Archive -Path "$stage\*" -DestinationPath "StadiaModFlasher-Windows-x64.zip" -Force
+          Get-FileHash "StadiaModFlasher-Windows-x64.zip" -Algorithm SHA256
+
+      - name: Upload Windows ZIP Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: StadiaModFlasher-Windows-x64
+          path: StadiaModFlasher-Windows-x64.zip
+
+      - name: Publish GitHub Release on version tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: StadiaModFlasher-Windows-x64.zip
+          generate_release_notes: true
