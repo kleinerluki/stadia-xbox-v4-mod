@@ -59,7 +59,7 @@ The Stadia controller's `TI LP5562` LED driver physically has **Red, Amber/Orang
 2. Download the unmodified **`v2.3-final.bin`** from [`wxl0055/stadia-xbox-controller-firmware`](https://github.com/wxl0055/stadia-xbox-controller-firmware) *(personal, non-commercial use only)*.
 3. Download and extract **`StadiaFlashTool.zip`** from [`wxl0055/stadia-xbox-flasher`](https://github.com/wxl0055/stadia-xbox-flasher) *(install the WinUSB drivers via Zadig as documented there)*.
    - **Note:** `StadiaFlashTool.exe` is in **Chinese** and enforces the unmodified `v2.3-final.bin` SHA-256 hash, so you cannot flash modified binaries through its GUI. Instead, we use the `stadiatool.py` CLI bundled inside `_internal\stadiatool\` via PowerShell.
-4. Python 3 installed on Windows.
+4. Python 3 installed on Windows (with `pyusb` if running `stadiatool.py` directly: `pip install pyusb`; `libusb-1.0.dll` is already included in `StadiaFlashTool\_internal\`).
 
 ### Step 1 — Patch `v2.3-final.bin` Locally
 ```powershell
@@ -72,21 +72,27 @@ python patch_v23.py path\to\v2.3-final.bin v2.3-xbox-v4.3-mod.bin --stick-dz 7.5
 With default settings (`6.0%` / `2.5%`), `patch_v23.py` verifies the exact output SHA-256:
 `2d4b095bc545b5d5c50d233ce5eabab48a8e5a548ecb086263eebc6568fb550c`
 
-### Step 2 — Flash via PowerShell (`stadiatool.py`)
-Put the controller into **SDP mode**, then run:
+### Step 2 — Enter SDP Mode
+1. **Unplug** the controller and make sure it is **powered off** *(hold the Stadia button for ~4 seconds if needed)*.
+2. **Hold `···` (Options)** while plugging the USB-C cable into your PC → **wait for the Windows USB connect sound** *(the LED ring stays off; device enumerates as Google Bootloader `18D1:946B`)*.
+3. Release `···`, then **press `···` (Options) + `Assistant` + `A` + `Y` at the same time** → **wait for the Windows disconnect/reconnect sound** *(no LED feedback; device now enumerates as NXP `FR Blank RT Family` `1FC9:0135` = SDP mode)*.
+
+### Step 3 — Flash via PowerShell (`stadiatool.py`)
 ```powershell
 cd "path\to\StadiaFlashTool\_internal\stadiatool"
 
-# 1. Load flashloader
+# 1. Load flashloader (SDP mode expects Report ID intact)
 $env:STADIA_HID_STRIP_ID="0"
 python stadiatool.py flashloader
 ```
-Wait 2–3 seconds for Windows to enumerate the flashloader device, then:
+Wait 2–3 seconds for Windows to enumerate the flashloader device (`15A2:0073`), then:
 ```powershell
-# 2. Flash the patched firmware
+# 2. Flash the patched firmware (Flashloader expects Report ID stripped)
 $env:STADIA_HID_STRIP_ID="1"
 python stadiatool.py flash_firmware "path\to\v2.3-xbox-v4.3-mod.bin"
 ```
+> **Note on Windows `hid.py` / `STADIA_HID_STRIP_ID`:** On Windows, `stadiatool.py`'s `hid.py` backend uses `libusb` (`WinUSB` driver via Zadig for both `1FC9:0135` and `15A2:0073`). If your `stadiatool` copy doesn't handle the Report-ID byte automatically between SDP and Flashloader, `STADIA_HID_STRIP_ID="0"` (for `flashloader`) and `"1"` (for `flash_firmware`) switches it cleanly. *(If `pyusb` complains it can't find a backend, copy `libusb-1.0.dll` from `StadiaFlashTool\_internal\` into `_internal\stadiatool\`.)*
+
 Once `Done!` prints, the controller automatically reboots. Pair via **`Stadia + Y`** (orange blink).
 
 ---
