@@ -10,7 +10,8 @@ Open-source firmware patcher (C + ARM Thumb-2) built on top of [`wxl0055/stadia-
 
 Unmodified `v2.3-final.bin` did **not** work out of the box for Cloud Gaming on a **Samsung Smart TV (Tizen 8)**:
 - Stock `v2.3-final.bin` advertises itself as `"Xbox-XXXX"` and omits Microsoft's BLE Manufacturer Specific Data (`06 FF 06 00 03 00 80`), so strict BLE hosts like Samsung TVs fail to recognize it properly as an Xbox Wireless Controller.
-- Fixing the BLE advertising (`ADV_IND` + `SCAN_RSP` + `0x1812` + DIS `"Microsoft"` / `"1914"` + HOGP flags) got it recognized cleanly — and once we had custom ARM Thumb-2 code running inside the controller, we added tighter deadzones, a 4-mode Rumble & Trigger-reactive LED ring, Sniper mode, and Xbox Share!
+- Fixing the BLE advertising (`ADV_IND` + `SCAN_RSP` + `0x1812` + DIS `"Microsoft"` / `"1914"` + HOGP flags) got it recognized cleanly with a much more stable connection — and once we had custom ARM Thumb-2 code running inside the controller, we added tighter deadzones, a 4-mode Rumble & Trigger-reactive LED ring, Sniper mode, and Xbox Share!
+- **Known limitation (Samsung TV):** While recognition and connection stability are improved, you still need to **re-pair (`Stadia + Y`)** on Samsung Smart TVs after turning the controller off and back on (this mod does *not* fix the underlying Stadia BLE reconnect quirk on Tizen).
 
 Built collaboratively by `kleinerluki` & Antigravity (AI coding assistant).
 
@@ -18,7 +19,7 @@ Built collaboratively by `kleinerluki` & Antigravity (AI coding assistant).
 
 ## Features (All Run Directly on the Controller — No Host App Needed!)
 
-### 1. Fixed Xbox Series X|S BLE Identity
+### 1. Improved Xbox Series X|S BLE Identity
 - Clean 18-byte `ADV_IND`: Flags (`02 01 06`) + Gamepad Appearance (`03 C4`) + `0x1812` HID Service UUID + Microsoft Manufacturer Data (`06 FF 06 00 03 00 80`).
 - Clean 26-byte `SCAN_RSP` & GAP Name (`0x2A00`): `"Xbox Wireless Controller"`.
 - DIS Manufacturer (`0x2A29`) = `"Microsoft"`, Model Number (`0x2A24`) = `"1914"`.
