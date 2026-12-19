@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """
-Stadia Xbox Mod Flasher (v4.3) — Modern Lightweight Bilingual (DE/EN) Windows GUI.
+Stadia Xbox Mod Flasher (v4.4) — Modern Lightweight Bilingual (DE/EN) Windows GUI.
 
 Features:
   - Live USB detection (SDP FR/SP, Flashloader, Google Bootloader, Xbox USB)
   - Dual USB backend: native Windows HID (no Zadig required) + WinUSB/libusb fallback
   - Local patching of user-provided `v2.3-final.bin` with customizable Stick & Trigger deadzones
+    and toggleable BLE auto-reconnect fixes (Android TV 12 / Tesla / strict TVs)
   - Direct flashing of already-patched `.bin` files
   - 100% license-clean: bundles NO proprietary Google or wxl0055 binaries
 """
@@ -36,7 +37,7 @@ else:
 import patch_v23  # noqa: E402
 import usb_flasher  # noqa: E402
 
-APP_VERSION = "v4.3"
+APP_VERSION = "v4.4"
 
 URLS = {
     "v23": "https://github.com/wxl0055/stadia-xbox-controller-firmware",
@@ -48,7 +49,7 @@ URLS = {
 STRINGS = {
     "de": {
         "title": f"Stadia Xbox Mod Flasher {APP_VERSION}",
-        "subtitle": "Samsung TV Xbox BLE Fix • Reaktiver LED-Ring • Deadzones • Sniper-Modus",
+        "subtitle": "Xbox BLE Auto-Reconnect Fix • Reaktiver LED-Ring • Deadzones • Sniper-Modus",
         "card_device": "1. Controller-Status (USB Live-Erkennung)",
         "sdp_hint": "SDP-Modus: Ausstecken/Aus → ··· (Options) halten & USB-C einstecken → Sound abwarten → ··· + Assistant + A + Y drücken → Sound abwarten.",
         "link_v23": "v2.3-final.bin laden",
@@ -68,7 +69,7 @@ STRINGS = {
         "lbl_fl": "Flashloader (restricted_ivt_flashloader.bin):",
         "btn_browse": "Durchsuchen…",
         "fw_none": "Bitte v2.3-final.bin von wxl0055 auswählen",
-        "fw_v23_ok": "✓ Original v2.3-final.bin verifiziert — v4.3-Mod wird live angewendet",
+        "fw_v23_ok": "✓ Original v2.3-final.bin verifiziert — v4.4-Mod wird live angewendet",
         "fw_custom": "ℹ Benutzerdefinierte / bereits gepatchte .bin — wird direkt unverändert geflasht",
         "fw_err": "✗ Datei konnte nicht gelesen werden",
         "fl_none": "Erforderlich im SDP-Modus (aus StadiaFlashTool\\_internal\\stadiatool\\data\\)",
@@ -76,10 +77,12 @@ STRINGS = {
         "card_mod": "3. Mod-Einstellungen (aktiv bei v2.3-final.bin)",
         "lbl_stick": "Stick-Deadzone innen (Original: 12,5 %):",
         "lbl_trig": "Trigger-Ruhe-Deadzone (Original: 10,0 %):",
+        "chk_conn_adv": "Connect-Only Advertising Fix (Auto-Reconnect für Tesla / strenge TVs)",
+        "chk_srv_chg": "GATT Service Changed unterdrücken (Android TV 12 — für Tesla abwählen)",
         "mod_summary": (
-            "Enthalten: Xbox Series X|S BLE Fix (Samsung TV)  •  4 LED-Modi (Start: Standard-Weiß, "
-            "kurz Assistant tippen = umschalten)  •  Assistant halten = 50 % Sniper-Modus  •  "
-            "Capture = Xbox Share  •  Originales v2.3-Rumble  •  USB ohne Akku (SupportNoBat)"
+            "Enthalten: Xbox Series X|S BLE Fix  •  Auto-Reconnect (Android TV / Tesla)  •  "
+            "4 LED-Modi (Start: Standard-Weiß, kurz Assistant = umschalten)  •  "
+            "Assistant halten = 50 % Sniper  •  Capture = Xbox Share  •  Originales v2.3-Rumble  •  USB ohne Akku"
         ),
         "btn_save": "Nur gepatchte .bin speichern",
         "btn_flash": "Patchen & Controller flashen",
@@ -102,7 +105,7 @@ STRINGS = {
     },
     "en": {
         "title": f"Stadia Xbox Mod Flasher {APP_VERSION}",
-        "subtitle": "Samsung TV Xbox BLE Fix • Reactive LED Ring • Deadzones • Sniper Mode",
+        "subtitle": "Xbox BLE Auto-Reconnect Fix • Reactive LED Ring • Deadzones • Sniper Mode",
         "card_device": "1. Controller Status (Live USB Detection)",
         "sdp_hint": "SDP Mode: Unplug/Power off → hold ··· (Options) while plugging USB-C → wait for sound → press ··· + Assistant + A + Y → wait for sound.",
         "link_v23": "Get v2.3-final.bin",
@@ -122,7 +125,7 @@ STRINGS = {
         "lbl_fl": "Flashloader (restricted_ivt_flashloader.bin):",
         "btn_browse": "Browse…",
         "fw_none": "Please select v2.3-final.bin from wxl0055",
-        "fw_v23_ok": "✓ Original v2.3-final.bin verified — v4.3 mod will be applied live",
+        "fw_v23_ok": "✓ Original v2.3-final.bin verified — v4.4 mod will be applied live",
         "fw_custom": "ℹ Custom / already patched .bin — will be flashed directly as-is",
         "fw_err": "✗ Could not read file",
         "fl_none": "Required in SDP mode (found in StadiaFlashTool\\_internal\\stadiatool\\data\\)",
@@ -130,10 +133,12 @@ STRINGS = {
         "card_mod": "3. Mod Settings (Active for v2.3-final.bin)",
         "lbl_stick": "Inner Stick Deadzone (Stock: 12.5%):",
         "lbl_trig": "Trigger Rest Deadzone (Stock: 10.0%):",
+        "chk_conn_adv": "Connect-Only Advertising Fix (Auto-reconnect for Tesla / strict TVs)",
+        "chk_srv_chg": "Suppress GATT Service Changed (Android TV 12 — uncheck for Tesla)",
         "mod_summary": (
-            "Included: Xbox Series X|S BLE Fix (Samsung TV)  •  4 LED Modes (Default: Standard White, "
-            "short-tap Assistant to cycle)  •  Hold Assistant = 50% Sniper Mode  •  "
-            "Capture = Xbox Share  •  Original v2.3 Rumble  •  USB without battery (SupportNoBat)"
+            "Included: Xbox Series X|S BLE Fix  •  Auto-Reconnect (Android TV / Tesla)  •  "
+            "4 LED Modes (Default: Standard White, short-tap Assistant to cycle)  •  "
+            "Hold Assistant = 50% Sniper  •  Capture = Xbox Share  •  Original v2.3 Rumble  •  USB without battery"
         ),
         "btn_save": "Save Patched .bin Only",
         "btn_flash": "Patch & Flash Controller",
@@ -180,8 +185,8 @@ class StadiaModFlasherApp(ctk.CTk):
         self.dev_status = usb_flasher.DeviceStatus("none")
         self.is_flashing = False
 
-        self.geometry("760x760")
-        self.minsize(700, 700)
+        self.geometry("760x830")
+        self.minsize(700, 770)
 
         self._build_ui()
         self._auto_find_files()
@@ -320,6 +325,22 @@ class StadiaModFlasherApp(ctk.CTk):
         self.val_trig = ctk.CTkLabel(c_mod, text="2.5 %", width=58, font=ctk.CTkFont(size=12, weight="bold"))
         self.val_trig.grid(row=2, column=2, padx=(0, 16), pady=4, sticky="e")
 
+        self.chk_conn_adv = ctk.CTkCheckBox(
+            c_mod,
+            text="",
+            font=ctk.CTkFont(size=12),
+        )
+        self.chk_conn_adv.select()
+        self.chk_conn_adv.grid(row=3, column=0, columnspan=3, padx=16, pady=(6, 2), sticky="w")
+
+        self.chk_srv_chg = ctk.CTkCheckBox(
+            c_mod,
+            text="",
+            font=ctk.CTkFont(size=12),
+        )
+        self.chk_srv_chg.select()
+        self.chk_srv_chg.grid(row=4, column=0, columnspan=3, padx=16, pady=(2, 4), sticky="w")
+
         self.lbl_mod_summary = ctk.CTkLabel(
             c_mod,
             text="",
@@ -328,7 +349,7 @@ class StadiaModFlasherApp(ctk.CTk):
             justify="left",
             wraplength=680,
         )
-        self.lbl_mod_summary.grid(row=3, column=0, columnspan=3, padx=16, pady=(6, 12), sticky="w")
+        self.lbl_mod_summary.grid(row=5, column=0, columnspan=3, padx=16, pady=(4, 12), sticky="w")
 
         # Card 4: Actions + Progress + Log
         c_act = ctk.CTkFrame(self, corner_radius=12)
@@ -397,6 +418,8 @@ class StadiaModFlasherApp(ctk.CTk):
         self.lbl_card_mod.configure(text=self.t("card_mod"))
         self.lbl_stick.configure(text=self.t("lbl_stick"))
         self.lbl_trig.configure(text=self.t("lbl_trig"))
+        self.chk_conn_adv.configure(text=self.t("chk_conn_adv"))
+        self.chk_srv_chg.configure(text=self.t("chk_srv_chg"))
         self.lbl_mod_summary.configure(text=self.t("mod_summary"))
         self.btn_save.configure(text=self.t("btn_save"))
 
@@ -487,12 +510,16 @@ class StadiaModFlasherApp(ctk.CTk):
             self.lbl_fw_status.configure(text=self.t("fw_v23_ok"), text_color="#34D399")
             self.sld_stick.configure(state="normal")
             self.sld_trig.configure(state="normal")
+            self.chk_conn_adv.configure(state="normal")
+            self.chk_srv_chg.configure(state="normal")
             if not self.is_flashing:
                 self.btn_flash.configure(text=self.t("btn_flash"))
         elif self.fw_mode == "custom":
             self.lbl_fw_status.configure(text=self.t("fw_custom"), text_color="#60A5FA")
             self.sld_stick.configure(state="disabled")
             self.sld_trig.configure(state="disabled")
+            self.chk_conn_adv.configure(state="disabled")
+            self.chk_srv_chg.configure(state="disabled")
             if not self.is_flashing:
                 self.btn_flash.configure(text=self.t("btn_flash_direct"))
         elif self.fw_mode == "error":
@@ -545,11 +572,18 @@ class StadiaModFlasherApp(ctk.CTk):
 
         stick_dz = round(self.sld_stick.get() * 2) / 2
         trig_dz = round(self.sld_trig.get() * 2) / 2
+        conn_adv = bool(self.chk_conn_adv.get())
+        suppress_sc = bool(self.chk_srv_chg.get())
 
+        default_name = (
+            "v2.3-xbox-v4.4-tesla-mod.bin"
+            if (conn_adv and not suppress_sc)
+            else "v2.3-xbox-v4.4-mod.bin"
+        )
         out_path = filedialog.asksaveasfilename(
             title=self.t("btn_save"),
             defaultextension=".bin",
-            initialfile=f"v2.3-xbox-v4.3-mod.bin",
+            initialfile=default_name,
             filetypes=[("Firmware Binary", "*.bin")],
         )
         if not out_path:
@@ -557,9 +591,19 @@ class StadiaModFlasherApp(ctk.CTk):
 
         try:
             raw = Path(self.fw_path).read_bytes()
-            patched, sha = patch_v23.patch_firmware_bytes(raw, stick_dz=stick_dz, trigger_dz=trig_dz)
+            patched, sha = patch_v23.patch_firmware_bytes(
+                raw,
+                stick_dz=stick_dz,
+                trigger_dz=trig_dz,
+                connect_only_adv=conn_adv,
+                suppress_service_changed=suppress_sc,
+            )
             Path(out_path).write_bytes(patched)
-            self._log(f"[OK] Saved {out_path} (Stick={stick_dz:.1f}%, Trig={trig_dz:.1f}%, SHA-256={sha[:16]}...)")
+            self._log(
+                f"[OK] Saved {out_path} (Stick={stick_dz:.1f}%, Trig={trig_dz:.1f}%, "
+                f"ConnADV={'ON' if conn_adv else 'OFF'}, SuppressSC={'ON' if suppress_sc else 'OFF'}, "
+                f"SHA-256={sha[:16]}...)"
+            )
             messagebox.showinfo(self.t("save_ok_title"), self.t("save_ok_msg").format(path=out_path, sha=sha))
         except Exception as exc:
             self._log(f"[ERROR] {exc}")
@@ -590,15 +634,24 @@ class StadiaModFlasherApp(ctk.CTk):
 
         stick_dz = round(self.sld_stick.get() * 2) / 2
         trig_dz = round(self.sld_trig.get() * 2) / 2
+        conn_adv = bool(self.chk_conn_adv.get())
+        suppress_sc = bool(self.chk_srv_chg.get())
 
         threading.Thread(
             target=self._flash_worker,
-            args=(self.fw_path, self.fw_mode, self.fl_path, stick_dz, trig_dz),
+            args=(self.fw_path, self.fw_mode, self.fl_path, stick_dz, trig_dz, conn_adv, suppress_sc),
             daemon=True,
         ).start()
 
     def _flash_worker(
-        self, fw_path: str, fw_mode: str, fl_path: str, stick_dz: float, trig_dz: float
+        self,
+        fw_path: str,
+        fw_mode: str,
+        fl_path: str,
+        stick_dz: float,
+        trig_dz: float,
+        conn_adv: bool,
+        suppress_sc: bool,
     ) -> None:
         def log(m: str) -> None:
             self.after(0, lambda: self._log(m))
@@ -609,8 +662,17 @@ class StadiaModFlasherApp(ctk.CTk):
         try:
             raw = Path(fw_path).read_bytes()
             if fw_mode == "v23":
-                log(f"Patching v2.3-final.bin (Stick DZ={stick_dz:.1f}%, Trigger DZ={trig_dz:.1f}%)...")
-                fw_bytes, sha = patch_v23.patch_firmware_bytes(raw, stick_dz=stick_dz, trigger_dz=trig_dz)
+                log(
+                    f"Patching v2.3-final.bin (Stick DZ={stick_dz:.1f}%, Trigger DZ={trig_dz:.1f}%, "
+                    f"ConnADV={'ON' if conn_adv else 'OFF'}, SuppressSC={'ON' if suppress_sc else 'OFF'})..."
+                )
+                fw_bytes, sha = patch_v23.patch_firmware_bytes(
+                    raw,
+                    stick_dz=stick_dz,
+                    trigger_dz=trig_dz,
+                    connect_only_adv=conn_adv,
+                    suppress_service_changed=suppress_sc,
+                )
                 log(f"Patched in memory! SHA-256: {sha}")
             else:
                 fw_bytes = raw

@@ -1,5 +1,5 @@
 ====================================================================
-Stadia Xbox Mod Flasher v4.3 — Quick Start (Deutsch / English)
+Stadia Xbox Mod Flasher v4.4 — Quick Start (Deutsch / English)
 ====================================================================
 
 [DEUTSCH]
@@ -20,6 +20,9 @@ So geht's:
   2. v2.3-final.bin und restricted_ivt_flashloader.bin auswaehlen
      (oder einfach in denselben Ordner wie die .exe legen -> Auto-Erkennung).
   3. Wunsch-Deadzones per Schieberegler waehlen (Standard: 6,0 % Stick / 2,5 % Trigger).
+     BLE Auto-Reconnect Optionen:
+     - Standard (beide Haken an): Empfohlen fuer Android TV 12 / Windows / Smart TVs.
+     - Fuer Tesla: "GATT Service Changed unterdruecken" abwaehlen!
   4. Controller in den SDP-Modus bringen:
      - Controller ausstecken & ausschalten (Stadia-Taste ~4 Sek. halten).
      - ··· (Options) gedrueckt halten + USB-C an PC anstecken -> Windows-Sound abwarten.
@@ -54,6 +57,9 @@ Steps:
   2. Select v2.3-final.bin and restricted_ivt_flashloader.bin
      (or place them in the same folder as the .exe for auto-detection).
   3. Adjust Stick & Trigger deadzones (default: 6.0% Stick / 2.5% Trigger).
+     BLE Auto-Reconnect Options:
+     - Default (both checked): Recommended for Android TV 12 / Windows / Smart TVs.
+     - For Tesla: Uncheck "Suppress GATT Service Changed"!
   4. Put controller into SDP mode:
      - Unplug & power off (hold Stadia button ~4s if needed).
      - Hold ··· (Options) while plugging USB-C into PC -> wait for Windows sound.

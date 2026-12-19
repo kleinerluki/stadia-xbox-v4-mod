@@ -67,4 +67,74 @@ dis_model_patch:
     str.w  r3, [r4, #276]
     bx     lr
 
+/*
+ * Replaces bl 0x6010165c at 0x600812a2 (advertiser.cc connect-only path, Issue #2 by audioslayer).
+ * Populates ADV_IND (with Flags=0x04 non-discoverable) and SCAN_RSP during flashing-white reconnect
+ * instead of advertising completely empty packets.
+ * Note: push {r4, lr} shifts caller sp+40/sp+180 buffers to sp+48/sp+188.
+ */
+.thumb_func
+.global connect_only_adv_patch
+connect_only_adv_patch:
+    push   {r4, lr}
+    ldr    ip, =0x6010165d
+    blx    ip
+    cbz    r7, .Lconn_done
+
+    ldr    r4, =0x20007bf8
+    mov    r0, r4
+    movw   r1, #0x3c4
+    ldr    r3, =0x600d8921
+    blx    r3
+
+    add    r0, sp, #48
+    movs   r1, #0
+    movs   r2, #140
+    ldr    r3, =0x6013cf91
+    blx    r3
+
+    add    r0, sp, #188
+    movs   r1, #0
+    movs   r2, #140
+    ldr    r3, =0x6013cf91
+    blx    r3
+
+    movs   r3, #9
+    movs   r2, #2
+    strb.w r3, [sp, #56]
+    strb.w r2, [sp, #92]
+    strb.w r3, [sp, #196]
+    strb.w r2, [sp, #232]
+
+    mov    r0, r5
+    add    r1, sp, #48
+    ldr    r3, =0x600810bd
+    blx    r3
+    uxtb   r0, r0
+    cbnz   r0, .Lconn_done
+
+    movs   r3, #4
+    strb.w r3, [sp, #49]
+
+    mov    r0, r5
+    add    r1, sp, #188
+    ldr    r3, =0x60080ee9
+    blx    r3
+    uxtb   r0, r0
+    cbnz   r0, .Lconn_done
+
+    mov    r0, r4
+    add    r1, sp, #48
+    movs   r2, #0
+    ldr    r3, =0x600d89ed
+    blx    r3
+
+    mov    r0, r4
+    add    r1, sp, #188
+    ldr    r3, =0x600d8a13
+    blx    r3
+
+.Lconn_done:
+    pop    {r4, pc}
+
 .ltorg

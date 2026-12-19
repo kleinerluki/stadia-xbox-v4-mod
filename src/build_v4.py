@@ -44,7 +44,11 @@ def run(cmd):
 def main():
     parser = argparse.ArgumentParser(description="Compile C+ASM mod and patch v2.3-final.bin")
     parser.add_argument("input", help="Path to unmodified wxl0055 v2.3-final.bin")
-    parser.add_argument("output", nargs="?", default="v2.3-xbox-v4.3-mod.bin", help="Output .bin path")
+    parser.add_argument("output", nargs="?", default="v2.3-xbox-v4.4-mod.bin", help="Output .bin path")
+    parser.add_argument("--keep-service-changed", action="store_true",
+                        help="Keep GATT Service Changed indications (required for Tesla; default suppresses for Android TV 12)")
+    parser.add_argument("--no-connect-only-adv", action="store_true",
+                        help="Disable connect-only ADV/SCAN_RSP fix (reverts to stock blank reconnect advertising)")
     args = parser.parse_args()
 
     c_src = os.path.join(SCRIPT_DIR, "stadia_v4_mod.c")
@@ -121,9 +125,23 @@ def main():
     patch(0x0c41a8, struct.pack("<I", 0), struct.pack("<I", 1), "SupportNoBat")
     patch(0x0c3f88, struct.pack("<I", 1), struct.pack("<I", 0), "BugReportCombo")
 
+    # Issue #2 (audioslayer): Populate ADV_IND (Flags=0x04) & SCAN_RSP in connect-only mode
+    if not args.no_connect_only_adv:
+        patch(0x0412a2, bytes.fromhex("80f0dbf9"),
+              encode_thumb_bl(0x600812a2, syms["connect_only_adv_patch"]), "Connect-only ADV/SCAN_RSP")
+
+    # PR #1 (knives69): Suppress spurious GATT Service Changed indications on reconnect
+    if not args.keep_service_changed:
+        patch(0x06db42, bytes.fromhex("45f09cfd"), bytes.fromhex("00bf00bf"),
+              "gatt_send_srv_chg_ind: NOP GATTS_HandleValueIndication")
+        patch(0x06f04a, bytes.fromhex("44f018fb"), bytes.fromhex("00bf00bf"),
+              "gatts_chk_pending_ind: NOP GATTS_HandleValueIndication")
+
     with open(args.output, "wb") as f:
         f.write(fw)
     print(f"Built {args.output} ({len(fw)} bytes, payload {len(payload)} bytes)")
+    print(f"  connect_only_adv        : {not args.no_connect_only_adv}")
+    print(f"  suppress_service_changed: {not args.keep_service_changed}")
     print(f"SHA-256: {hashlib.sha256(fw).hexdigest()}")
 
 
