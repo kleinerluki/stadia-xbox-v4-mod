@@ -17,7 +17,7 @@ import struct
 import sys
 
 V23_FINAL_SHA256 = "50f9bbc3decbc805a8912b709b20ef839e2ec90b769bdc4c2ec40b1aa01e421e"
-DEFAULT_OUT_SHA256 = "2d4b095bc545b5d5c50d233ce5eabab48a8e5a548ecb086263eebc6568fb550c"
+DEFAULT_OUT_SHA256 = "d0b3e40296cce67f65191ac552f2472e8be51fe954c7afe05fcc2449b5c75da1"
 PAYLOAD_OFF = 0x106120
 
 # Compiled open-source Thumb-2 payload from src/stadia_v4_mod.c + src/stadia_v4_stubs.s (1156 bytes)
@@ -59,6 +59,8 @@ FIXED_PATCHES = [
     (0x041ae4, "c4f81431",     "c4f054fb",     "DIS 0x2A24 Model Number -> '1914'"),
     (0x0cb22c, "08",           "0c",           "GATT 0x2A4C HID Control Point -> Write | WriteNoRsp"),
     (0x0cb31c, "0a",           "0e",           "GATT 0x2A4E Protocol Mode -> Read | Write | WriteNoRsp"),
+    (0x06db42, "45f09cfd",     "00bf00bf",     "BLE reconnect fix: suppress gatt_send_srv_chg_ind (0x0001..0xffff)"),
+    (0x06f04a, "44f018fb",     "00bf00bf",     "BLE reconnect fix: suppress queued Service Changed in gatts_chk_pending_ind"),
     (0x0c40c8, "88130000",     "d0070000",     "KVS JoyEndDzMilli: 5.0% -> 2.0%"),
     (0x0c4008, "88130000",     "d0070000",     "KVS TrPullDzMilli: 5.0% -> 2.0%"),
     (0x0c41a8, "00000000",     "01000000",     "KVS SupportNoBat: 0 -> 1 (USB works without battery)"),

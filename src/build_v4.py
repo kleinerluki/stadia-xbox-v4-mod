@@ -113,6 +113,8 @@ def main():
     patch(0x041ae4, bytes.fromhex("c4f81431"), encode_thumb_bl(0x60081ae4, syms["dis_model_patch"]), "DIS Model")
     patch(0x0cb22c, b"\x08", b"\x0c", "GATT 0x2A4C")
     patch(0x0cb31c, b"\x0a", b"\x0e", "GATT 0x2A4E")
+    patch(0x06db42, bytes.fromhex("45f09cfd"), bytes.fromhex("00bf00bf"), "BLE reconnect fix: suppress gatt_send_srv_chg_ind")
+    patch(0x06f04a, bytes.fromhex("44f018fb"), bytes.fromhex("00bf00bf"), "BLE reconnect fix: suppress queued Service Changed")
     patch(0x0c40a8, struct.pack("<I", 12500), struct.pack("<I", 6000), "JoyMidDzMilli 6.0%")
     patch(0x0c40c8, struct.pack("<I", 5000), struct.pack("<I", 2000), "JoyEndDzMilli 2.0%")
     patch(0x0c3fe8, struct.pack("<I", 10000), struct.pack("<I", 2500), "TrRestDzMilli 2.5%")

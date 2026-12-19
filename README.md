@@ -24,6 +24,7 @@ Built collaboratively by `kleinerluki` & Antigravity (AI coding assistant).
 - Clean 26-byte `SCAN_RSP` & GAP Name (`0x2A00`): `"Xbox Wireless Controller"`.
 - DIS Manufacturer (`0x2A29`) = `"Microsoft"`, Model Number (`0x2A24`) = `"1914"`.
 - GATT HOGP `Write Without Response` enabled on `0x2A4C` and `0x2A4E`.
+- **BLE reconnect fix (Android 12 / Android TV):** Suppresses spurious GATT `Service Changed` (`0x0001..0xffff`) indications on reconnect (`gatt_send_srv_chg_ind` at `0x600adb42` and `gatts_chk_pending_ind` at `0x600af04a`), fixing silent/unresponsive HID reconnects after power-cycling the controller without needing to forget and re-pair.
 - Preserves `v2.3-final`'s original pleasant main-motor BLE rumble and 1000 Hz USB Xbox + 3.5 mm audio mode.
 
 ### 2. Tighter Stick & Trigger Deadzones (KVS Defaults)
@@ -80,7 +81,7 @@ Optional custom deadzones (no compiler required):
 python patch_v23.py path\to\v2.3-final.bin v2.3-xbox-v4.3-mod.bin --stick-dz 7.5 --trigger-dz 3.0
 ```
 With default settings (`6.0%` / `2.5%`), `patch_v23.py` verifies the exact output SHA-256:
-`2d4b095bc545b5d5c50d233ce5eabab48a8e5a548ecb086263eebc6568fb550c`
+`d0b3e40296cce67f65191ac552f2472e8be51fe954c7afe05fcc2449b5c75da1`
 
 ### Step 2 — Enter SDP Mode
 1. **Unplug** the controller and make sure it is **powered off** *(hold the Stadia button for ~4 seconds if needed)*.
