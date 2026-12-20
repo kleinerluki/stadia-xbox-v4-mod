@@ -25,7 +25,7 @@ Built collaboratively by `kleinerluki`, community contributors (`@knives69`, `@a
 - Clean 26-byte `SCAN_RSP` & GAP Name (`0x2A00`): `"Xbox Wireless Controller"`.
 - DIS Manufacturer (`0x2A29`) = `"Microsoft"`, Model Number (`0x2A24`) = `"1914"`.
 - GATT HOGP `Write Without Response` enabled on `0x2A4C` and `0x2A4E`.
-- **Connect-Only Advertising Fix (ON by default, Issue #2):** Populates `ADV_IND` (non-discoverable Flags `0x04`) and `SCAN_RSP` before enabling connectable mode on wake-up, fixing auto-reconnect on **Tesla** and strict BLE hosts.
+- **Connect-Only Advertising Fix (ON by default, Issue #2):** Populates `ADV_IND` (non-discoverable Flags `0x04`) and `SCAN_RSP` before enabling connectable mode on wake-up, fixing auto-reconnect on **Tesla**, **Samsung Smart TVs (Tizen 8 — confirmed working even after a full reboot!)**, and strict BLE hosts.
 - **Suppress Spurious GATT Service Changed (ON by default, PR #1):** NOPs the two `GATTS_HandleValueIndication` calls in `gatt_send_srv_chg_ind` and `gatts_chk_pending_ind`, fixing auto-reconnect on **Android 12 / Android TV** without leaking GKI buffers.
   - **Tesla Note:** Tesla requires GATT Service Changed to stay **enabled** for button input after reconnect — simply uncheck **"Suppress GATT Service Changed"** in `StadiaModFlasher.exe` or pass `--keep-service-changed` to `patch_v23.py`!
 - Preserves `v2.3-final`'s original pleasant main-motor BLE rumble and 1000 Hz USB Xbox + 3.5 mm audio mode.
