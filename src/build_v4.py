@@ -44,7 +44,7 @@ def run(cmd):
 def main():
     parser = argparse.ArgumentParser(description="Compile C+ASM mod and patch v2.3-final.bin")
     parser.add_argument("input", help="Path to unmodified wxl0055 v2.3-final.bin")
-    parser.add_argument("output", nargs="?", default="v2.3-xbox-v4.4-mod.bin", help="Output .bin path")
+    parser.add_argument("output", nargs="?", default="v2.3-xbox-v4.5-mod.bin", help="Output .bin path")
     parser.add_argument("--keep-service-changed", action="store_true",
                         help="Keep GATT Service Changed indications (required for Tesla; default suppresses for Android TV 12)")
     parser.add_argument("--no-connect-only-adv", action="store_true",
@@ -71,6 +71,7 @@ def main():
         run([
             "arm-none-eabi-ld", "-T", ld_scr, "--gc-sections",
             "-u", "ble_send_input_v4", "-u", "usb_send_input_v4",
+            "-u", "led_set_solid_v4", "-u", "battery_poll_v4",
             "--no-warn-rwx-segments", "-o", elf, s_obj, c_obj,
         ])
 
@@ -106,6 +107,8 @@ def main():
 
     patch(0x00c1d8, struct.pack("<I", 0x601423b1), struct.pack("<I", syms["ble_send_input_v4"] | 1), "BLE input")
     patch(0x00c480, struct.pack("<I", 0x60142281), struct.pack("<I", syms["usb_send_input_v4"] | 1), "USB input")
+    patch(0x097c94, bytes.fromhex("01f061f8"), encode_thumb_bl(0x600d7c94, syms["led_set_solid_v4"]), "Off-state Charging LED tint")
+    patch(0x01acfa, bytes.fromhex("25f069f9"), encode_thumb_bl(0x6005acfa, syms["battery_poll_v4"]), "Battery poll Charging LED refresh")
     patch(0x0294e8, bytes.fromhex("23f04003"), bytes.fromhex("23f00803"), "ADV_IND 0x1812 + Flags")
     patch(0x029468, bytes.fromhex("23f00203"), encode_thumb_bl(0x60069468, syms["scan_rsp_mask_fix"]), "SCAN_RSP mask")
     patch(0x040f10, bytes.fromhex("fff7a6ff"), encode_thumb_bl(0x60080f10, syms["scan_rsp_patch"]), "SCAN_RSP name")

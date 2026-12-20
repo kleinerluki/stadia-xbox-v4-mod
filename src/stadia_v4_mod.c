@@ -3,16 +3,22 @@
 /* Verified stock + v2.3-final firmware addresses (Thumb bit 0 = 1 for functions) */
 #define FW_GET_MS_ADDR          0x600d3619u
 #define FW_LED_SET_SOLID_ADDR   0x600d8d5bu
+#define FW_BATT_UPDATE_ADDR     0x6007ffd1u
 #define V23_USB_SEND_INPUT_ADDR 0x60142281u
 #define V23_BLE_SEND_INPUT_ADDR 0x601423b1u
 
 #define LP5562_OBJ_ADDR         0x2000a7c4u
 #define HAPTICS_MOTORS_ADDR     0x2001a430u
+#define LED_CTRL_ADDR           0x2001f8fcu
+#define LED_ANIM_CHARGING_ADDR  0x2001c800u
+#define BATT_SOC_ADDR           0x2001fbb8u /* uint16_t: 0..100% (0xFFFF = unavailable) */
+#define BATT_USB_CHG_ADDR       0x2001fbbcu /* uint32_t: 0=none, 1/2=charging, 3=full */
 #define V4_STATE_ADDR           0x2002a9c0u
 #define V4_MAGIC                0x56344d4fu /* "V4MO" */
 
 typedef uint32_t (*fw_get_ms_fn)(void);
 typedef uint32_t (*fw_led_set_solid_fn)(void *lp5562, uint32_t r, uint32_t a, uint32_t b, uint32_t w);
+typedef void     (*fw_batt_update_fn)(void *batt_srv);
 typedef uint32_t (*v23_usb_send_fn)(void *handle, uint32_t ep, const uint8_t *data, uint32_t len);
 typedef uint32_t (*v23_ble_send_fn)(void *hid_srv, void *report_obj);
 
@@ -32,7 +38,8 @@ typedef struct {
     uint32_t last_led_ms;
     uint32_t asst_down_ms;
     uint32_t feedback_until_ms;
-    uint8_t  led_mode;         /* 0=Rumble+Trig, 1=RumbleOnly, 2=StealthOff, 3=ClassicWhite */
+    uint32_t batt_until_ms;
+    uint8_t  led_mode;         /* 0=StandardWhite, 1=Rumble+Trig, 2=RumbleOnly, 3=StealthOff */
     uint8_t  led_initialized;
     uint8_t  last_r;
     uint8_t  last_a;
@@ -41,7 +48,8 @@ typedef struct {
     uint8_t  env_a;
     uint8_t  asst_prev;
     uint8_t  asst_moved;
-    uint8_t  pad[23];
+    uint8_t  combo_prev;
+    uint8_t  pad[18];
 } v4_state_t;
 
 static inline uint32_t fw_get_ms(void) {
@@ -50,6 +58,57 @@ static inline uint32_t fw_get_ms(void) {
 
 static inline void fw_led_set_solid(uint8_t r, uint8_t a, uint8_t w) {
     ((fw_led_set_solid_fn)FW_LED_SET_SOLID_ADDR)((void *)LP5562_OBJ_ADDR, r, a, 0u, w);
+}
+
+/*
+ * Map live BQ2742x battery percentage (0..100%) to Stadia's R/Amber/White LP5562 ring:
+ *   75-100% (or Full) : Crisp White
+ *   40-74%            : Warm White / Light Amber
+ *   15-39%            : Pure Orange / Amber
+ *   0-14%             : Vivid Red
+ */
+static void v4_battery_color(uint32_t scale, uint8_t *out_r, uint8_t *out_a, uint8_t *out_w, uint8_t *is_low) {
+    uint16_t soc = *(const volatile uint16_t *)BATT_SOC_ADDR;
+    uint32_t chg = *(const volatile uint32_t *)BATT_USB_CHG_ADDR;
+    uint32_t r = 0u, a = 0u, w = 0u;
+    uint8_t low = 0u;
+
+    if (chg == 3u || soc == 0xffffu || soc >= 75u) {
+        w = 255u;
+    } else if (soc >= 40u) {
+        a = 180u;
+        w = 140u;
+    } else if (soc >= 15u) {
+        r = 55u;
+        a = 255u;
+    } else {
+        r = 255u;
+        low = 1u;
+    }
+
+    *out_r = (uint8_t)((r * scale) / 255u);
+    *out_a = (uint8_t)((a * scale) / 255u);
+    *out_w = (uint8_t)((w * scale) / 255u);
+    if (is_low) {
+        *is_low = low;
+    }
+}
+
+/* True only when controller is OFF & charging (playing stock Charging anim 0x2001c800 with no active input) */
+static uint8_t v4_is_off_charging(void) {
+    uint32_t prio = *(const volatile uint32_t *)(LED_CTRL_ADDR + 0x94u);
+    if (prio >= 16u) {
+        return 0u;
+    }
+    uint32_t cur_anim = *(const volatile uint32_t *)(LED_CTRL_ADDR + 0x9cu + (prio << 4));
+    if (cur_anim != LED_ANIM_CHARGING_ADDR) {
+        return 0u;
+    }
+    const volatile v4_state_t *st = (const volatile v4_state_t *)V4_STATE_ADDR;
+    if (st->magic == V4_MAGIC && (fw_get_ms() - st->last_input_ms) < 3000u) {
+        return 0u;
+    }
+    return 1u;
 }
 
 static v4_state_t *get_state(uint32_t now) {
@@ -71,8 +130,9 @@ static v4_state_t *get_state(uint32_t now) {
 
 /*
  * Runs on every input report inside FreeRTOS input_task (safe for mutex-locked I2C):
- *  1) Assistant Hold = Sniper Mode (50% right-stick precision); Short Tap (<280ms) = Cycle LED mode
- *  2) Smooth 25Hz Rumble + Trigger Reactive LP5562 LED ring (reads live motors from 0x2001a430)
+ *  1) Capture + Assistant combo = Show live battery level color for 2.5s (without triggering Share or LED mode cycle)
+ *  2) Assistant Hold = Sniper Mode (50% right-stick precision); Short Tap (<280ms) = Cycle LED mode
+ *  3) Smooth 25Hz Rumble + Trigger Reactive LP5562 LED ring (reads live motors from 0x2001a430)
  */
 static void v4_on_input_tick(uint8_t rep[10]) {
     uint32_t now = fw_get_ms();
@@ -84,19 +144,38 @@ static void v4_on_input_tick(uint8_t rep[10]) {
         st->led_initialized = 0u;
         st->asst_prev = 0u;
         st->asst_moved = 0u;
+        st->combo_prev = 0u;
+        st->batt_until_ms = 0u;
     }
     st->last_input_ms = now;
 
-    /* 1. Assistant button (rep[2] bit 1): Hold = Sniper Mode, Short Tap = Cycle LED Mode */
-    uint8_t asst = (rep[2] & 0x02u) ? 1u : 0u;
+    /* 1. Capture (bit 0) + Assistant (bit 1) = Live Battery Color Check (2.5s) */
+    uint8_t cap   = (rep[2] & 0x01u) ? 1u : 0u;
+    uint8_t asst  = (rep[2] & 0x02u) ? 1u : 0u;
+    uint8_t combo = (cap && asst) ? 1u : 0u;
     uint8_t force_led = 0u;
 
+    if (combo) {
+        /* Suppress Xbox Share while combo is held and prevent Assistant release from cycling LED modes */
+        rep[2] &= (uint8_t)~0x01u;
+        st->asst_moved = 1u;
+        if (!st->combo_prev) {
+            st->batt_until_ms = now + 2500u;
+            if (st->batt_until_ms == 0u) {
+                st->batt_until_ms = 1u;
+            }
+            force_led = 1u;
+        }
+    }
+    st->combo_prev = combo;
+
+    /* 2. Assistant button (rep[2] bit 1): Hold = Sniper Mode, Short Tap = Cycle LED Mode */
     if (asst && !st->asst_prev) {
         st->asst_down_ms = now;
-        st->asst_moved = 0u;
+        st->asst_moved = combo ? 1u : 0u;
     }
 
-    if (asst) {
+    if (asst && !combo) {
         int32_t dx = (int32_t)rep[6] - 128;
         int32_t dy = (int32_t)rep[7] - 128;
         if (dx < -28 || dx > 28 || dy < -28 || dy > 28) {
@@ -105,7 +184,7 @@ static void v4_on_input_tick(uint8_t rep[10]) {
         /* Halve right-stick sensitivity cleanly around center 128 */
         rep[6] = (uint8_t)(128 + (dx / 2));
         rep[7] = (uint8_t)(128 + (dy / 2));
-    } else if (st->asst_prev) {
+    } else if (!asst && st->asst_prev) {
         uint32_t held_ms = now - st->asst_down_ms;
         if (held_ms < 280u && !st->asst_moved) {
             st->led_mode = (uint8_t)((st->led_mode + 1u) & 3u);
@@ -113,13 +192,14 @@ static void v4_on_input_tick(uint8_t rep[10]) {
             if (st->feedback_until_ms == 0u) {
                 st->feedback_until_ms = 1u;
             }
+            st->batt_until_ms = 0u;
             st->led_initialized = 0u;
             force_led = 1u;
         }
     }
     st->asst_prev = asst;
 
-    /* 2. Rate-limited 25Hz (40ms) LP5562 LED update */
+    /* 3. Rate-limited 25Hz (40ms) LP5562 LED update */
     if (!force_led && (now - st->last_led_ms) < 40u) {
         return;
     }
@@ -130,8 +210,9 @@ static void v4_on_input_tick(uint8_t rep[10]) {
     uint32_t m_left  = (uint32_t)(live_motors[0] >> 8);  /* 0..255 heavy motor */
     uint32_t m_right = (uint32_t)(live_motors[1] >> 8);  /* 0..255 crisp motor */
 
-    /* Wait 700ms after connect before taking over idle LED (unless rumble or mode switch occurs) */
-    if (!force_led && !st->led_initialized && m_left == 0u && m_right == 0u && (now - st->connect_ms) < 700u) {
+    /* Wait 700ms after connect before taking over idle LED (unless rumble, battery check, or mode switch occurs) */
+    if (!force_led && !st->led_initialized && st->batt_until_ms == 0u &&
+        m_left == 0u && m_right == 0u && (now - st->connect_ms) < 700u) {
         return;
     }
 
@@ -162,15 +243,28 @@ static void v4_on_input_tick(uint8_t rep[10]) {
     }
 
     uint8_t out_r = 0u, out_a = 0u, out_w = 0u;
-    uint8_t sniper_vis = (asst && (now - st->asst_down_ms) >= 160u) ? 1u : 0u;
+    uint8_t sniper_vis = (asst && !combo && (now - st->asst_down_ms) >= 160u) ? 1u : 0u;
+    uint8_t batt_vis = (st->batt_until_ms != 0u && (int32_t)(now - st->batt_until_ms) < 0) ? 1u : 0u;
+    if (!batt_vis) {
+        st->batt_until_ms = 0u;
+    }
 
     /* In Mode 0 (Standard-Licht) on fresh boot/connect, leave Google's native white untouched until interacted with */
-    if (st->led_mode == 0u && !st->led_initialized && !force_led && !sniper_vis && st->feedback_until_ms == 0u) {
+    if (st->led_mode == 0u && !st->led_initialized && !force_led && !sniper_vis && !batt_vis && st->feedback_until_ms == 0u) {
         return;
     }
 
-    /* Brief 260ms mode-switch visual confirmation */
-    if (st->feedback_until_ms != 0u && (int32_t)(now - st->feedback_until_ms) < 0) {
+    if (batt_vis) {
+        /* 2.5s Battery level color readout (gently pulses red when critically low <15%) */
+        uint8_t is_low = 0u;
+        v4_battery_color(255u, &out_r, &out_a, &out_w, &is_low);
+        if (is_low) {
+            uint32_t phase = now & 511u;
+            uint32_t tri = (phase < 256u) ? phase : (511u - phase);
+            out_r = (uint8_t)(110u + ((tri * 145u) >> 8));
+        }
+    } else if (st->feedback_until_ms != 0u && (int32_t)(now - st->feedback_until_ms) < 0) {
+        /* Brief 260ms mode-switch visual confirmation */
         switch (st->led_mode) {
             case 0u: out_r = 0u;   out_a = 0u;   out_w = 255u; break; /* Standard White: Bright White */
             case 1u: out_r = 210u; out_a = 210u; out_w = 0u;   break; /* Rumble+Trigger: Red+Amber */
@@ -225,6 +319,29 @@ static void v4_on_input_tick(uint8_t rep[10]) {
         st->last_a = out_a;
         st->last_w = out_w;
         st->led_initialized = 1u;
+    }
+}
+
+/* Hook at 0x600d7c94 (replacing bl 0x600d8d5a): tint stock Charging LED immediately by battery % */
+uint32_t led_set_solid_v4(void *lp5562, uint32_t r, uint32_t a, uint32_t b, uint32_t w) {
+    if ((r | a | w) != 0u && v4_is_off_charging()) {
+        uint8_t cr = 0u, ca = 0u, cw = 0u;
+        v4_battery_color(120u, &cr, &ca, &cw, (uint8_t *)0);
+        r = cr;
+        a = ca;
+        b = 0u;
+        w = cw;
+    }
+    return ((fw_led_set_solid_fn)FW_LED_SET_SOLID_ADDR)(lp5562, r, a, b, w);
+}
+
+/* Hook at 0x6005acfa (replacing bl 0x6007ffd0): refresh off-state charging LED color on each battery poll */
+void battery_poll_v4(void *batt_srv) {
+    ((fw_batt_update_fn)FW_BATT_UPDATE_ADDR)(batt_srv);
+    if (v4_is_off_charging()) {
+        uint8_t cr = 0u, ca = 0u, cw = 0u;
+        v4_battery_color(120u, &cr, &ca, &cw, (uint8_t *)0);
+        fw_led_set_solid(cr, ca, cw);
     }
 }
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Standalone zero-dependency patcher for Stadia Xbox Controller Firmware v2.3-final.bin.
-Produces v2.3-xbox-v4.4-mod.bin locally without requiring an ARM compiler.
+Produces v2.3-xbox-v4.5-mod.bin locally without requiring an ARM compiler.
 
 Usage:
     python patch_v23.py v2.3-final.bin [output.bin] [--stick-dz 6.0] [--trigger-dz 2.5]
@@ -18,41 +18,55 @@ import struct
 import sys
 
 V23_FINAL_SHA256 = "50f9bbc3decbc805a8912b709b20ef839e2ec90b769bdc4c2ec40b1aa01e421e"
-DEFAULT_OUT_SHA256 = "20212cf99cab906df7a1d038999bf180c568cfddc35022afca1406da09fa3c98"
-TESLA_OUT_SHA256 = "84d88dd73136c961c5d34e9b776297f702baf7d131b33b39464369ce30c8d17f"
+DEFAULT_OUT_SHA256 = "3c66b3a9f10c54d30beea09322398edc47311c4f492fe7fd087fdf6ab4f93ad0"
+TESLA_OUT_SHA256 = "4f2d97b0bd283858d3b0c46aa8a5b02b26b389be96ffb11b92a9d6d5c3c7cf23"
 PAYLOAD_OFF = 0x106120
 
-# Compiled open-source Thumb-2 payload from src/stadia_v4_mod.c + src/stadia_v4_stubs.s (1300 bytes)
+# Compiled open-source Thumb-2 payload from src/stadia_v4_mod.c + src/stadia_v4_stubs.s (1940 bytes)
 PAYLOAD_B64 = (
-    "WGJveCBXaXJlbGVzcyBDb250cm9sbGVyAAAAAE1pY3Jvc29mdAAAADE5MTQAAAAAK2YUYBC1BEYY"
+    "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"
-    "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"
+    "ig1g8LUDry3pAAuCsA1GvGgRQxZGIUOZRoBGItAA8C/4+LFP9rgxeCTC8gEBACUIiEloAykK0Eoo"
+    "T/AABk/wAAkP2CcoBtlBJFQmCuAAJk/wAAkG4BkleCYAJA8oPL94JQAmSPZbXEBGxvINDClGMkZL"
+    "RgCU4EcCsL3oAAvwvdC1Aq9P9pAQwvIBAAFoDyke2ADrARBM9gABwvIBAYBoiEIV0Ur2wBRE9k9R"
+    "wvICBMXyNGEgaIhCDNFD8hlgxvINAIBHYWhAGkD2uDGIQgHSACDQvQEg0L2AtW9GgrBP9tFxxvIH"
+    "AYhH//fK/2CzT/a4MU/weAzC8gEBCIhJaAMpT/AAAQnQSihP8AACENgnKAXZT/BBDFQiCuAAIgjg"
+    "GSF4Ik/wAAwPKDi/eCE4vwAiSvLEcEj2W17C8gAAxvINDgAjzfgAwPBHArCAvYGzsLUCr4iwBEYI"
+    "aAAiB5IHqgNoCEYRRphHT/ANASCzB5oKKiHTAXgDKR3RACGn8RYFQlxqVAExCin60ShGAPAZ+Eby"
+    "UBBC8rEyxvIUAAGpzekBBQogA5DG8hQCIEaQRwFGAuANIQPgDSEIsL3osEAIRnBH8LUDry3pAA+B"
+    "sIBGQ/IZYET2T1RK9sAbxvINAMXyNGTC8gILgEfb+AAQoUIC0dv4BBAS4AAhACIL+AIQATI4KvrR"
+    "T/b/ccv4AEDL+AgAq/geEP8hi/ggEAFGQRpA8t1SkUIK08v4CAAAIYv4HRCL+CMQq/gkEMv4GBDL"
+    "+AQAmPgCQATwAwHLHrP6g/PE80ACT+pTFk/wAQMQ0QTw/gSI+AJAm/glQIv4JDA8uQD2xBMBK5i/"
+    "ASPL+BgwACOb+CNAi/glYCK7VLPb+BAQQRrJCCIpJNib+CQQT/ABDgApS9Gb+BwgAPWCcwErT/AA"
+    "BgLxAQJP8AEMAvADAov4HCCYv3NGy+kFNov4HWCL+CNgQ+Acucv4EACL+CRgAykC0U/wAQ4p4Jj4"
+    "BhBv8H8MmPgHYAHxYwTksscsgeoMBIbqDAEov2QuA9IBJov4JGAB4J0u+dLmsk/wAA4E69YWzLJ2"
+    "sgHr1BGAJEmyhOpWBoj4BmCE6lEBiPgHEIv4IyBLsdv4DCCCGigqwPBegU/wAAwBJgLgT/ABDAAm"
+    "SvIwQsv4DADC8gECE4iy+AKQXrGb+B1gRrnb+BhgLrn/K5i/ufH/D0DyvIAbCkXyVlZP6hkkxfJV"
+    "ViFGtOtTDzi/WQik+wZiliuYvyFGm/ghQJpCmL8aRk/wpQq59YB/BPsK9ji/Gkab+CJQT+oWKQos"
+    "BfsK8zi/T/AACaJCT+oTIyi/kUYKLU/wAAI4vwAjqUKL+CGQKL8LRr7xAA9P8AABi/giMAfR2/gQ"
+    "EEEanylP8AABiL8BIdv4GGAALjVGGL8BJYYbSL8BIhXqAgQC0QAiy/gYIJv4HCBquZv4HWBW6gwG"
+    "GL8BJg5DJkME0dv4FGAALgDw24C0sU/2uDJP8P8IwvIBAk/wAAkRiFJoAyo40EopT/AABADynIAn"
+    "KTPZT/CMCLQkleDb+BRArLEAG7Dx/z8R3AMqLtLQAE3yACHAssDy3AEh+gD5T/RSQSH6APT/ISH6"
+    "APh84AIqT/AABMv4FEBh0AEqJNAAKk/wAAlP8AAIbtEAKU/w/wgYv1AhDEZn4AAkZeAOKVTZT/AA"
+    "CP8kT/A3CV3gQCRP8AAJT/AACFfg2/gIYIYbtvUvf7/0Pa984Jj4CAC+Jpj4CSCQQoi/AkZP8pxQ"
+    "DirP9v9wEvsGAE/yEQbB8v4GSkag+wYGT/AAAIi/MAmYQkr2qyY4vxhGxLKhRZi/IkbC8WADXyrD"
+    "68MDT+qDA5uyBvsD80/qk1iIv0/wAAhGLJi/RiQAKQy/BEZP8HgIFOAAKRxGGL8wIYhGDuBv818g"
+    "QPL/EbD1gH9P8AAIKL9IQJEhSENuIQHrECmb+B0AgLGb+B4AX/qJ8YFCCtGb+B8A4bKBQgXRm/gg"
+    "AF/6iPGBQhjQSvLEcEj2W1Vf+onxwvIAAOKyxvINBQAjX/qI9gCWqEeL+B6QASCL+B9Ai/gggIv4"
+    "HQABsL3oAA/wvfC1A69N+AS9hLBC8oEsAykERsbyFAwc0dqxCisZ0xB4AygW0WZGACCn8RoBE1wL"
+    "VAEwCij60afxGgUoRv/3uf0DIQojIEYqRrBHBLBd+AS78L0gRgSwXfgEu73o8EBgR9DpAQIKYHBH"
+    "AAA="
 )
 
 # Fixed binary hooks & BLE/GATT/QoL patches (file_offset, expected_hex, replacement_hex, description)
 FIXED_PATCHES = [
-    (0x00c1d8, "b1231460",     "41621460",     "BLE SendInput -> ble_send_input_v4"),
-    (0x00c480, "81221460",     "cb651460",     "USB SendInput -> usb_send_input_v4"),
+    (0x00c1d8, "b1231460",     "89631460",     "BLE SendInput -> ble_send_input_v4"),
+    (0x00c480, "81221460",     "4b681460",     "USB SendInput -> usb_send_input_v4"),
+    (0x097c94, "01f061f8",     "6ef0d4fa",     "Off-state Charging LED -> led_set_solid_v4"),
+    (0x01acfa, "25f069f9",     "ebf00bfb",     "Battery poll Charging LED -> battery_poll_v4"),
     (0x0294e8, "23f04003",     "23f00803",     "ADV_IND: keep 0x1812 HID UUID + Flags, strip TxPower"),
     (0x029468, "23f00203",     "dcf08bfe",     "SCAN_RSP: strip Flags, TxPower, duplicate Appearance"),
     (0x040f10, "fff7a6ff",     "c5f020f9",     "SCAN_RSP: set name 'Xbox Wireless Controller'"),
@@ -147,10 +161,10 @@ def patch_firmware_bytes(
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Patch wxl0055 v2.3-final.bin into v2.3-xbox-v4.4-mod.bin (no compiler needed)."
+        description="Patch wxl0055 v2.3-final.bin into v2.3-xbox-v4.5-mod.bin (no compiler needed)."
     )
     parser.add_argument("input", help="Path to unmodified v2.3-final.bin")
-    parser.add_argument("output", nargs="?", default="v2.3-xbox-v4.4-mod.bin", help="Output .bin path")
+    parser.add_argument("output", nargs="?", default="v2.3-xbox-v4.5-mod.bin", help="Output .bin path")
     parser.add_argument("--stick-dz", type=float, default=6.0,
                         help="Inner stick deadzone in percent (default: 6.0, stock: 12.5)")
     parser.add_argument("--trigger-dz", type=float, default=2.5,
@@ -190,10 +204,10 @@ def main() -> None:
     if args.stick_dz == 6.0 and args.trigger_dz == 2.5 and connect_only_adv:
         if suppress_srv_chg:
             assert out_sha == DEFAULT_OUT_SHA256, "Default output hash mismatch!"
-            print("  Verified bit-exact match with reference v2.3-xbox-v4.4-mod.bin!")
+            print("  Verified bit-exact match with reference v2.3-xbox-v4.5-mod.bin!")
         else:
             assert out_sha == TESLA_OUT_SHA256, "Tesla output hash mismatch!"
-            print("  Verified bit-exact match with reference v4.4 Tesla build!")
+            print("  Verified bit-exact match with reference v4.5 Tesla build!")
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-# Stadia Xbox v4.4 Firmware Mod Patcher
+# Stadia Xbox v4.5 Firmware Mod Patcher
 
 Open-source firmware patcher (C + ARM Thumb-2) built on top of [`wxl0055/stadia-xbox-controller-firmware`](https://github.com/wxl0055/stadia-xbox-controller-firmware) `v2.3-final.bin` for `FR`-unlocked Google Stadia Controllers.
 
@@ -11,8 +11,8 @@ Open-source firmware patcher (C + ARM Thumb-2) built on top of [`wxl0055/stadia-
 Unmodified `v2.3-final.bin` had several BLE compatibility issues on strict hosts:
 - **Samsung Smart TVs (Tizen 8) & strict BLE hosts:** Stock `v2.3-final.bin` advertises itself as `"Xbox-XXXX"` and omits Microsoft's BLE Manufacturer Specific Data (`06 FF 06 00 03 00 80`), so strict hosts fail to recognize it cleanly as an Xbox Wireless Controller.
 - **Auto-Reconnect on Android 12 / Android TV (PR #1 by `@knives69`):** On every reconnect, the controller's BCM20719 stack sent a spurious GATT Service Changed indication (`0x2A05`), causing Android 12 / Android TV to wipe cached HID notification handles so buttons stopped working until re-paired.
-- **Auto-Reconnect on Tesla & strict BLE hosts (Issue #2 by `@audioslayer`):** When waking up in connect-only reconnect mode, the firmware started connectable advertising with **empty** `ADV_IND` / `SCAN_RSP` data, so hosts filtering by HID UUID / Appearance / Name never reconnected.
-- Once we had custom ARM Thumb-2 code running inside the controller, we also added tighter deadzones, a 4-mode Rumble & Trigger-reactive LED ring, Sniper mode, and Xbox Share!
+- **Auto-Reconnect on Tesla & Samsung Smart TVs (Issue #2 by `@audioslayer`):** When waking up in connect-only reconnect mode, the firmware started connectable advertising with **empty** `ADV_IND` / `SCAN_RSP` data, so hosts filtering by HID UUID / Appearance / Name never reconnected.
+- Once we had custom ARM Thumb-2 code running inside the controller, we also added tighter deadzones, a 4-mode Rumble & Trigger-reactive LED ring, live **Battery Color Readout & Off-State Charging Colors**, Sniper mode, and Xbox Share!
 
 Built collaboratively by `kleinerluki`, community contributors (`@knives69`, `@audioslayer`), & Antigravity (AI coding assistant).
 
@@ -20,7 +20,7 @@ Built collaboratively by `kleinerluki`, community contributors (`@knives69`, `@a
 
 ## Features (All Run Directly on the Controller — No Host App Needed!)
 
-### 1. Improved Xbox Series X|S BLE Identity & Auto-Reconnect (`v4.4`)
+### 1. Improved Xbox Series X|S BLE Identity & Auto-Reconnect
 - Clean 18-byte `ADV_IND`: Flags (`02 01 06` in pairing mode, `02 01 04` in connect-only reconnect mode) + Gamepad Appearance (`03 C4`) + `0x1812` HID Service UUID + Microsoft Manufacturer Data (`06 FF 06 00 03 00 80`).
 - Clean 26-byte `SCAN_RSP` & GAP Name (`0x2A00`): `"Xbox Wireless Controller"`.
 - DIS Manufacturer (`0x2A29`) = `"Microsoft"`, Model Number (`0x2A24`) = `"1914"`.
@@ -31,7 +31,7 @@ Built collaboratively by `kleinerluki`, community contributors (`@knives69`, `@a
 - Preserves `v2.3-final`'s original pleasant main-motor BLE rumble and 1000 Hz USB Xbox + 3.5 mm audio mode.
 
 ### 2. Tighter Stick & Trigger Deadzones (KVS Defaults)
-| Setting | Stock / `v2.3-final` | `v4.4-mod` Default | Configurable in `patch_v23.py` / GUI? |
+| Setting | Stock / `v2.3-final` | `v4.5-mod` Default | Configurable in `patch_v23.py` / GUI? |
 |---|---:|---:|:---:|
 | Inner stick deadzone (`JoyMidDzMilli`) | 12.5% | **6.0%** | Yes (`--stick-dz`) |
 | Outer stick deadzone (`JoyEndDzMilli`) | 5.0% | **2.0%** | Fixed |
@@ -40,7 +40,7 @@ Built collaboratively by `kleinerluki`, community contributors (`@knives69`, `@a
 | USB without battery (`SupportNoBat`) | Off | **On (`1`)** | Fixed |
 | Bug-report combo (`BugReportCombo`) | On | **Off (`0`)** | Fixed |
 
-### 3. Rumble & Trigger-Reactive LED Ring (4 Modes)
+### 3. Rumble & Trigger-Reactive LED Ring (4 Modes) + Live Battery Color (`v4.5`)
 The Stadia controller's `TI LP5562` LED driver physically has **Red, Amber/Orange, and White** LEDs wired (no Blue LED / no full RGB). Our 25 Hz driver runs safely via the firmware's mutex-locked I2C driver and works over both **BLE (including Smart TV Cloud Gaming)** and **USB**:
 
 | Mode | Short-Tap Confirmation | Behavior |
@@ -50,8 +50,21 @@ The Stadia controller's `TI LP5562` LED driver physically has **Red, Amber/Orang
 | **2 — Dark-Room (Rumble-Only)** | Red | Completely **OFF** while idle; flashes **Red/Amber** only on vibration |
 | **3 — Stealth (Always OFF)** | Brief dim Amber | Ring stays completely **OFF** (zero TV glare, max battery life) |
 
+**NEW in `v4.5` — Battery Level Color Indicator (Powered ON & Powered OFF Charging):**
+Reads the live BQ2742x fuel-gauge percentage directly from the controller:
+- **While Powered ON:** Press **`Capture + Assistant`** together to show your live battery level color for **2.5 seconds** *(without triggering Xbox Share or switching LED modes)*.
+- **While Powered OFF & Charging:** The charging LED ring automatically glows in the matching battery color (gentle bedside brightness) and updates live as it charges:
+
+| Battery Level | LED Ring Color |
+|---|---|
+| **75–100 % (or Full)** | Crisp **White** |
+| **40–74 %** | **Warm White / Light Amber** |
+| **15–39 %** | **Orange / Amber** |
+| **0–14 %** | **Red** *(gently pulsing on combo check)* |
+
 ### 4. Both Unused Buttons Repurposed
 - **Capture** → **Xbox Share** (over BLE)
+- **Capture + Assistant** → **Show Battery Level Color** (2.5s)
 - **Google Assistant (Hold)** → **Sniper / Precision Mode** (halves right-stick sensitivity to **50%** while held)
 - **Google Assistant (Short Tap < 280 ms)** → **Cycles the 4 LED modes**
 
@@ -70,26 +83,26 @@ Download **`StadiaModFlasher-Windows-x64.zip`** from the [Releases page](https:/
 
 #### Prerequisites
 1. An **`FR`-unlocked** Google Stadia Controller (`FR Blank RT Family` in SDP mode). See [`wxl0055/stadia-fuse-tool`](https://github.com/wxl0055/stadia-fuse-tool) *(note: `FR` unlock is irreversible — proceed at your own risk)*.
-2. Download the unmodified **`v2.3-final.bin`** from [`wxl0055/stadia-xbox-controller-firmware`](https://github.com/wxl0055/stadia-xbox-controller-firmware) *(personal, non-commercial use only)*.
+2. Download the unmodified **`v2.3-final.bin`** from [`wxl0055/stadia-xbox-controller-firmware`](https://github.com/wxl0055/stadia-xbox-controller-firmware) *(use the **"Download raw file"** button — must be ~1.03 MB / `1,077,256` bytes; personal, non-commercial use only)*.
 3. Download and extract **`StadiaFlashTool.zip`** from [`wxl0055/stadia-xbox-flasher`](https://github.com/wxl0055/stadia-xbox-flasher) *(contains `restricted_ivt_flashloader.bin` and `stadiatool.py`)*.
    - **Note:** `StadiaFlashTool.exe` is in **Chinese** and enforces the unmodified `v2.3-final.bin` SHA-256 hash, so you cannot flash modified binaries through its GUI. Use **`StadiaModFlasher.exe`** above or the `stadiatool.py` CLI via PowerShell below.
 4. Python 3 installed on Windows (with `pyusb` if running `stadiatool.py` directly: `pip install pyusb`; `libusb-1.0.dll` is already included in `StadiaFlashTool\_internal\`).
 
 ### Step 1 — Patch `v2.3-final.bin` Locally
 ```powershell
-# Default v4.4 (Android TV 12 / Windows / Smart TV — Connect-Only ADV + Suppress Service Changed):
-python patch_v23.py path\to\v2.3-final.bin v2.3-xbox-v4.4-mod.bin
+# Default v4.5 (Android TV 12 / Samsung TV / Windows — Connect-Only ADV + Suppress Service Changed):
+python patch_v23.py path\to\v2.3-final.bin v2.3-xbox-v4.5-mod.bin
 
 # Tesla preset (Connect-Only ADV ON, keep GATT Service Changed enabled):
-python patch_v23.py path\to\v2.3-final.bin v2.3-xbox-v4.4-tesla-mod.bin --keep-service-changed
+python patch_v23.py path\to\v2.3-final.bin v2.3-xbox-v4.5-tesla-mod.bin --keep-service-changed
 ```
 Optional custom deadzones (no compiler required):
 ```powershell
-python patch_v23.py path\to\v2.3-final.bin v2.3-xbox-v4.4-mod.bin --stick-dz 7.5 --trigger-dz 3.0
+python patch_v23.py path\to\v2.3-final.bin v2.3-xbox-v4.5-mod.bin --stick-dz 7.5 --trigger-dz 3.0
 ```
 Verified output SHA-256 hashes (default `6.0%` / `2.5%` deadzones):
-- **Default (`v4.4`):** `20212cf99cab906df7a1d038999bf180c568cfddc35022afca1406da09fa3c98`
-- **Tesla (`--keep-service-changed`):** `84d88dd73136c961c5d34e9b776297f702baf7d131b33b39464369ce30c8d17f`
+- **Default (`v4.5`):** `3c66b3a9f10c54d30beea09322398edc47311c4f492fe7fd087fdf6ab4f93ad0`
+- **Tesla (`--keep-service-changed`):** `4f2d97b0bd283858d3b0c46aa8a5b02b26b389be96ffb11b92a9d6d5c3c7cf23`
 
 ### Step 2 — Enter SDP Mode
 1. **Unplug** the controller and make sure it is **powered off** *(hold the Stadia button for ~4 seconds if needed)*.
@@ -108,7 +121,7 @@ Wait 2–3 seconds for Windows to enumerate the flashloader device (`15A2:0073`)
 ```powershell
 # 2. Flash the patched firmware (Flashloader expects Report ID stripped)
 $env:STADIA_HID_STRIP_ID="1"
-python stadiatool.py flash_firmware "path\to\v2.3-xbox-v4.4-mod.bin"
+python stadiatool.py flash_firmware "path\to\v2.3-xbox-v4.5-mod.bin"
 ```
 > **Note on Windows `hid.py` / `STADIA_HID_STRIP_ID`:** On Windows, `stadiatool.py`'s `hid.py` backend uses `libusb` (`WinUSB` driver via Zadig for both `1FC9:0135` and `15A2:0073`). If your `stadiatool` copy doesn't handle the Report-ID byte automatically between SDP and Flashloader, `STADIA_HID_STRIP_ID="0"` (for `flashloader`) and `"1"` (for `flash_firmware`) switches it cleanly. *(If `pyusb` complains it can't find a backend, copy `libusb-1.0.dll` from `StadiaFlashTool\_internal\` into `_internal\stadiatool\`.)*
 
@@ -120,9 +133,9 @@ Once `Done!` prints, the controller automatically reboots. Pair via **`Stadia + 
 
 Requires `clang` (with ARM Thumb-2 target) and `binutils-arm-none-eabi`:
 ```bash
-python3 src/build_v4.py path/to/v2.3-final.bin v2.3-xbox-v4.4-mod.bin
+python3 src/build_v4.py path/to/v2.3-final.bin v2.3-xbox-v4.5-mod.bin
 # Or for Tesla (--keep-service-changed):
-python3 src/build_v4.py path/to/v2.3-final.bin v2.3-xbox-v4.4-tesla-mod.bin --keep-service-changed
+python3 src/build_v4.py path/to/v2.3-final.bin v2.3-xbox-v4.5-tesla-mod.bin --keep-service-changed
 ```
 All C and Thumb-2 assembly sources are in [`src/`](src/):
 - `src/stadia_v4_mod.c` — LED engine, Sniper mode, Assistant tap/hold state machine, BLE/USB input hooks

@@ -37,7 +37,7 @@ else:
 import patch_v23  # noqa: E402
 import usb_flasher  # noqa: E402
 
-APP_VERSION = "v4.4"
+APP_VERSION = "v4.5"
 
 URLS = {
     "v23": "https://github.com/wxl0055/stadia-xbox-controller-firmware",
@@ -49,7 +49,7 @@ URLS = {
 STRINGS = {
     "de": {
         "title": f"Stadia Xbox Mod Flasher {APP_VERSION}",
-        "subtitle": "Xbox BLE Auto-Reconnect Fix • Reaktiver LED-Ring • Deadzones • Sniper-Modus",
+        "subtitle": "Xbox BLE Auto-Reconnect • Akku-LED (An & Aus/Laden) • Deadzones • Sniper-Modus",
         "card_device": "1. Controller-Status (USB Live-Erkennung)",
         "sdp_hint": "SDP-Modus: Ausstecken/Aus → ··· (Options) halten & USB-C einstecken → Sound abwarten → ··· + Assistant + A + Y drücken → Sound abwarten.",
         "link_v23": "v2.3-final.bin laden",
@@ -69,20 +69,20 @@ STRINGS = {
         "lbl_fl": "Flashloader (restricted_ivt_flashloader.bin):",
         "btn_browse": "Durchsuchen…",
         "fw_none": "Bitte v2.3-final.bin von wxl0055 auswählen",
-        "fw_v23_ok": "✓ Original v2.3-final.bin verifiziert — v4.4-Mod wird live angewendet",
+        "fw_v23_ok": "✓ Original v2.3-final.bin verifiziert — v4.5-Mod wird live angewendet",
         "fw_custom": "ℹ Benutzerdefinierte / bereits gepatchte .bin — wird direkt unverändert geflasht",
+        "fw_html": "✗ Das ist eine GitHub-HTML-Webseite! Bitte auf GitHub den 'Download raw file'-Button (~1,03 MB) nutzen.",
         "fw_err": "✗ Datei konnte nicht gelesen werden",
         "fl_none": "Erforderlich im SDP-Modus (aus StadiaFlashTool\\_internal\\stadiatool\\data\\)",
         "fl_ok": "✓ Flashloader gefunden",
         "card_mod": "3. Mod-Einstellungen (aktiv bei v2.3-final.bin)",
         "lbl_stick": "Stick-Deadzone innen (Original: 12,5 %):",
         "lbl_trig": "Trigger-Ruhe-Deadzone (Original: 10,0 %):",
-        "chk_conn_adv": "Connect-Only Advertising Fix (Auto-Reconnect für Tesla / strenge TVs)",
-        "chk_srv_chg": "GATT Service Changed unterdrücken (Android TV 12 — für Tesla abwählen)",
+        "chk_conn_adv": "Connect-Only Advertising Fix (Auto-Reconnect für Tesla / Samsung TVs)",
+        "chk_srv_chg": "GATT Service Changed unterdrücken (Android TV 12 / Samsung TV — für Tesla abwählen)",
         "mod_summary": (
-            "Enthalten: Xbox Series X|S BLE Fix  •  Auto-Reconnect (Android TV / Tesla)  •  "
-            "4 LED-Modi (Start: Standard-Weiß, kurz Assistant = umschalten)  •  "
-            "Assistant halten = 50 % Sniper  •  Capture = Xbox Share  •  Originales v2.3-Rumble  •  USB ohne Akku"
+            "Enthalten: Xbox Series X|S BLE + Auto-Reconnect  •  Akku-Farbe: Capture+Assistant (an) & Aus+Laden  •  "
+            "4 LED-Modi (Start: Weiß, kurz Assistant = umschalten)  •  Assistant halten = 50 % Sniper  •  Capture = Xbox Share"
         ),
         "btn_save": "Nur gepatchte .bin speichern",
         "btn_flash": "Patchen & Controller flashen",
@@ -105,7 +105,7 @@ STRINGS = {
     },
     "en": {
         "title": f"Stadia Xbox Mod Flasher {APP_VERSION}",
-        "subtitle": "Xbox BLE Auto-Reconnect Fix • Reactive LED Ring • Deadzones • Sniper Mode",
+        "subtitle": "Xbox BLE Auto-Reconnect • Battery Color LED (On & Off-Charge) • Deadzones • Sniper Mode",
         "card_device": "1. Controller Status (Live USB Detection)",
         "sdp_hint": "SDP Mode: Unplug/Power off → hold ··· (Options) while plugging USB-C → wait for sound → press ··· + Assistant + A + Y → wait for sound.",
         "link_v23": "Get v2.3-final.bin",
@@ -125,20 +125,20 @@ STRINGS = {
         "lbl_fl": "Flashloader (restricted_ivt_flashloader.bin):",
         "btn_browse": "Browse…",
         "fw_none": "Please select v2.3-final.bin from wxl0055",
-        "fw_v23_ok": "✓ Original v2.3-final.bin verified — v4.4 mod will be applied live",
+        "fw_v23_ok": "✓ Original v2.3-final.bin verified — v4.5 mod will be applied live",
         "fw_custom": "ℹ Custom / already patched .bin — will be flashed directly as-is",
+        "fw_html": "✗ This is a GitHub HTML webpage! Use the 'Download raw file' button on GitHub (~1.03 MB).",
         "fw_err": "✗ Could not read file",
         "fl_none": "Required in SDP mode (found in StadiaFlashTool\\_internal\\stadiatool\\data\\)",
         "fl_ok": "✓ Flashloader ready",
         "card_mod": "3. Mod Settings (Active for v2.3-final.bin)",
         "lbl_stick": "Inner Stick Deadzone (Stock: 12.5%):",
         "lbl_trig": "Trigger Rest Deadzone (Stock: 10.0%):",
-        "chk_conn_adv": "Connect-Only Advertising Fix (Auto-reconnect for Tesla / strict TVs)",
-        "chk_srv_chg": "Suppress GATT Service Changed (Android TV 12 — uncheck for Tesla)",
+        "chk_conn_adv": "Connect-Only Advertising Fix (Auto-reconnect for Tesla / Samsung TVs)",
+        "chk_srv_chg": "Suppress GATT Service Changed (Android TV 12 / Samsung TV — uncheck for Tesla)",
         "mod_summary": (
-            "Included: Xbox Series X|S BLE Fix  •  Auto-Reconnect (Android TV / Tesla)  •  "
-            "4 LED Modes (Default: Standard White, short-tap Assistant to cycle)  •  "
-            "Hold Assistant = 50% Sniper  •  Capture = Xbox Share  •  Original v2.3 Rumble  •  USB without battery"
+            "Included: Xbox Series X|S BLE + Auto-Reconnect  •  Battery Color: Capture+Assistant (on) & Off-Charge  •  "
+            "4 LED Modes (Default: White, tap Assistant)  •  Hold Assistant = 50% Sniper  •  Capture = Xbox Share"
         ),
         "btn_save": "Save Patched .bin Only",
         "btn_flash": "Patch & Flash Controller",
@@ -494,7 +494,13 @@ class StadiaModFlasherApp(ctk.CTk):
         try:
             data = Path(path).read_bytes()
             sha = hashlib.sha256(data).hexdigest()
-            self.fw_mode = "v23" if sha == patch_v23.V23_FINAL_SHA256 else "custom"
+            head = data[:64].lstrip().lower()
+            if sha == patch_v23.V23_FINAL_SHA256:
+                self.fw_mode = "v23"
+            elif head.startswith((b"<!doctype", b"<html")):
+                self.fw_mode = "html"
+            else:
+                self.fw_mode = "custom"
         except Exception:
             self.fw_mode = "error"
         self._refresh_file_labels()
@@ -522,6 +528,12 @@ class StadiaModFlasherApp(ctk.CTk):
             self.chk_srv_chg.configure(state="disabled")
             if not self.is_flashing:
                 self.btn_flash.configure(text=self.t("btn_flash_direct"))
+        elif self.fw_mode == "html":
+            self.lbl_fw_status.configure(text=self.t("fw_html"), text_color="#F87171")
+            self.sld_stick.configure(state="disabled")
+            self.sld_trig.configure(state="disabled")
+            self.chk_conn_adv.configure(state="disabled")
+            self.chk_srv_chg.configure(state="disabled")
         elif self.fw_mode == "error":
             self.lbl_fw_status.configure(text=self.t("fw_err"), text_color="#F87171")
         else:
@@ -576,9 +588,9 @@ class StadiaModFlasherApp(ctk.CTk):
         suppress_sc = bool(self.chk_srv_chg.get())
 
         default_name = (
-            "v2.3-xbox-v4.4-tesla-mod.bin"
+            "v2.3-xbox-v4.5-tesla-mod.bin"
             if (conn_adv and not suppress_sc)
-            else "v2.3-xbox-v4.4-mod.bin"
+            else "v2.3-xbox-v4.5-mod.bin"
         )
         out_path = filedialog.asksaveasfilename(
             title=self.t("btn_save"),
