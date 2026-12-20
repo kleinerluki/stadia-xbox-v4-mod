@@ -37,7 +37,7 @@ else:
 import patch_v23  # noqa: E402
 import usb_flasher  # noqa: E402
 
-APP_VERSION = "v4.5"
+APP_VERSION = "v4.5.1"
 
 URLS = {
     "v23": "https://github.com/wxl0055/stadia-xbox-controller-firmware",

@@ -101,8 +101,8 @@ Optional custom deadzones (no compiler required):
 python patch_v23.py path\to\v2.3-final.bin v2.3-xbox-v4.5-mod.bin --stick-dz 7.5 --trigger-dz 3.0
 ```
 Verified output SHA-256 hashes (default `6.0%` / `2.5%` deadzones):
-- **Default (`v4.5`):** `3c66b3a9f10c54d30beea09322398edc47311c4f492fe7fd087fdf6ab4f93ad0`
-- **Tesla (`--keep-service-changed`):** `4f2d97b0bd283858d3b0c46aa8a5b02b26b389be96ffb11b92a9d6d5c3c7cf23`
+- **Default (`v4.5.1`):** `0f2dad7289cfa70d3d1c4d4b98130326cf7fff843889e6f3883b9a190dd01c4a`
+- **Tesla (`--keep-service-changed`):** `0b75869ccf2695b36508e0277c9a526356b6257b5033a429636559509bdc0126`
 
 ### Step 2 — Enter SDP Mode
 1. **Unplug** the controller and make sure it is **powered off** *(hold the Stadia button for ~4 seconds if needed)*.

@@ -11,10 +11,10 @@
 #define HAPTICS_MOTORS_ADDR     0x2001a430u
 #define LED_CTRL_ADDR           0x2001f8fcu
 #define LED_ANIM_CHARGING_ADDR  0x2001c800u
-#define BATT_SOC_ADDR           0x2001fbb8u /* uint16_t: 0..100% (0xFFFF = unavailable) */
-#define BATT_USB_CHG_ADDR       0x2001fbbcu /* uint32_t: 0=none, 1/2=charging, 3=full */
-#define V4_STATE_ADDR           0x2002a9c0u
+#define V4_STATE_ADDR           0x2002a9c0u /* 48 bytes: 0x2002a9c0..0x2002a9ef */
+#define V4_BATT_CACHE_ADDR      0x2002a9f0u /* 16 bytes: 0x2002a9f0..0x2002a9ff */
 #define V4_MAGIC                0x56344d4fu /* "V4MO" */
+#define V4_BATT_MAGIC           0x42415454u /* "BATT" */
 
 typedef uint32_t (*fw_get_ms_fn)(void);
 typedef uint32_t (*fw_led_set_solid_fn)(void *lp5562, uint32_t r, uint32_t a, uint32_t b, uint32_t w);
@@ -30,7 +30,7 @@ typedef struct {
     uint32_t len;
 } proxy_report_t;
 
-/* 64-byte state block at 0x2002a9c0..0x2002a9ff (unused RAM above v2.3's 0x2002a840..0x2002a9bf) */
+/* 48-byte state block at 0x2002a9c0..0x2002a9ef */
 typedef struct {
     uint32_t magic;
     uint32_t last_input_ms;
@@ -49,8 +49,17 @@ typedef struct {
     uint8_t  asst_prev;
     uint8_t  asst_moved;
     uint8_t  combo_prev;
-    uint8_t  pad[18];
+    uint8_t  pad[10];
 } v4_state_t;
+
+/* 16-byte battery cache at 0x2002a9f0..0x2002a9ff (populated by battery_poll_v4 at boot & every poll) */
+typedef struct {
+    uint32_t magic;
+    uint32_t batt_srv;         /* Live battery_service* passed to 0x6007ffd0 */
+    uint16_t soc;              /* Last read BQ2742x StateOfCharge (0..100, or 0xFFFF) */
+    uint16_t pad;
+    uint32_t chg;              /* Last read USB charge state (0=none, 1/2=charging, 3=full) */
+} v4_batt_cache_t;
 
 static inline uint32_t fw_get_ms(void) {
     return ((fw_get_ms_fn)FW_GET_MS_ADDR)();
@@ -68,8 +77,15 @@ static inline void fw_led_set_solid(uint8_t r, uint8_t a, uint8_t w) {
  *   0-14%             : Vivid Red
  */
 static void v4_battery_color(uint32_t scale, uint8_t *out_r, uint8_t *out_a, uint8_t *out_w, uint8_t *is_low) {
-    uint16_t soc = *(const volatile uint16_t *)BATT_SOC_ADDR;
-    uint32_t chg = *(const volatile uint32_t *)BATT_USB_CHG_ADDR;
+    const volatile v4_batt_cache_t *bc = (const volatile v4_batt_cache_t *)V4_BATT_CACHE_ADDR;
+    uint16_t soc = 0xffffu;
+    uint32_t chg = 0u;
+    if (bc->magic == V4_BATT_MAGIC && bc->batt_srv != 0u) {
+        const volatile uint8_t *srv = (const volatile uint8_t *)bc->batt_srv;
+        soc = *(const volatile uint16_t *)(srv + 0x180u);
+        chg = *(const volatile uint32_t *)(srv + 0x184u);
+    }
+
     uint32_t r = 0u, a = 0u, w = 0u;
     uint8_t low = 0u;
 
@@ -94,21 +110,27 @@ static void v4_battery_color(uint32_t scale, uint8_t *out_r, uint8_t *out_a, uin
     }
 }
 
-/* True only when controller is OFF & charging (playing stock Charging anim 0x2001c800 with no active input) */
-static uint8_t v4_is_off_charging(void) {
-    uint32_t prio = *(const volatile uint32_t *)(LED_CTRL_ADDR + 0x94u);
-    if (prio >= 16u) {
-        return 0u;
-    }
-    uint32_t cur_anim = *(const volatile uint32_t *)(LED_CTRL_ADDR + 0x9cu + (prio << 4));
-    if (cur_anim != LED_ANIM_CHARGING_ADDR) {
-        return 0u;
-    }
+/* True only when controller is OFF & charging (no active input reports) */
+static uint8_t v4_no_active_input(void) {
     const volatile v4_state_t *st = (const volatile v4_state_t *)V4_STATE_ADDR;
     if (st->magic == V4_MAGIC && (fw_get_ms() - st->last_input_ms) < 3000u) {
         return 0u;
     }
     return 1u;
+}
+
+static uint8_t v4_is_off_charging(void) {
+    if (!v4_no_active_input()) {
+        return 0u;
+    }
+    uint32_t prio = *(const volatile uint32_t *)(LED_CTRL_ADDR + 0x94u);
+    if (prio < 16u) {
+        uint32_t cur_anim = *(const volatile uint32_t *)(LED_CTRL_ADDR + 0x9cu + (prio << 4));
+        if (cur_anim == LED_ANIM_CHARGING_ADDR) {
+            return 1u;
+        }
+    }
+    return 0u;
 }
 
 static v4_state_t *get_state(uint32_t now) {
@@ -255,18 +277,23 @@ static void v4_on_input_tick(uint8_t rep[10]) {
     }
 
     if (batt_vis) {
-        /* 2.5s Battery level color readout (gently pulses red when critically low <15%) */
-        uint8_t is_low = 0u;
-        v4_battery_color(255u, &out_r, &out_a, &out_w, &is_low);
-        if (is_low) {
-            uint32_t phase = now & 511u;
-            uint32_t tri = (phase < 256u) ? phase : (511u - phase);
-            out_r = (uint8_t)(110u + ((tri * 145u) >> 8));
+        /* 2.5s Battery level color readout with brief 120ms dark start/end blink so White is unmistakable in Mode 0 */
+        uint32_t rem = st->batt_until_ms - now;
+        if (rem > 2380u || rem < 120u) {
+            out_r = 0u; out_a = 0u; out_w = 0u;
+        } else {
+            uint8_t is_low = 0u;
+            v4_battery_color(255u, &out_r, &out_a, &out_w, &is_low);
+            if (is_low) {
+                uint32_t phase = now & 511u;
+                uint32_t tri = (phase < 256u) ? phase : (511u - phase);
+                out_r = (uint8_t)(110u + ((tri * 145u) >> 8));
+            }
         }
     } else if (st->feedback_until_ms != 0u && (int32_t)(now - st->feedback_until_ms) < 0) {
         /* Brief 260ms mode-switch visual confirmation */
         switch (st->led_mode) {
-            case 0u: out_r = 0u;   out_a = 0u;   out_w = 255u; break; /* Standard White: Bright White */
+            case 0u: out_r = 0u;   out_a = 0u;   out_w = 180u; break; /* Standard White: Clean White */
             case 1u: out_r = 210u; out_a = 210u; out_w = 0u;   break; /* Rumble+Trigger: Red+Amber */
             case 2u: out_r = 220u; out_a = 0u;   out_w = 0u;   break; /* Rumble-Only: Pure Red */
             default: out_r = 0u;   out_a = 64u;  out_w = 0u;   break; /* Stealth Off: Brief dim Amber */
@@ -275,10 +302,10 @@ static void v4_on_input_tick(uint8_t rep[10]) {
         st->feedback_until_ms = 0u;
         switch (st->led_mode) {
             case 0u:
-                /* Mode 0 (Default on power-on): Standard Steady White */
+                /* Mode 0 (Default on power-on): Matches Google's normal steady white (W=100) */
                 out_r = 0u;
-                out_a = sniper_vis ? 80u : 0u;
-                out_w = 255u;
+                out_a = sniper_vis ? 70u : 0u;
+                out_w = 100u;
                 break;
             case 1u: {
                 /* Mode 1: Rumble + Trigger Reactive with subtle warm-white idle */
@@ -324,7 +351,10 @@ static void v4_on_input_tick(uint8_t rep[10]) {
 
 /* Hook at 0x600d7c94 (replacing bl 0x600d8d5a): tint stock Charging LED immediately by battery % */
 uint32_t led_set_solid_v4(void *lp5562, uint32_t r, uint32_t a, uint32_t b, uint32_t w) {
-    if ((r | a | w) != 0u && v4_is_off_charging()) {
+    const volatile v4_batt_cache_t *bc = (const volatile v4_batt_cache_t *)V4_BATT_CACHE_ADDR;
+    uint8_t is_stock_charge_orange = (r == 0u && a == 100u && b == 0u && w == 0u &&
+                                      bc->magic == V4_BATT_MAGIC && bc->chg != 0u && v4_no_active_input()) ? 1u : 0u;
+    if ((r | a | w) != 0u && (is_stock_charge_orange || v4_is_off_charging())) {
         uint8_t cr = 0u, ca = 0u, cw = 0u;
         v4_battery_color(120u, &cr, &ca, &cw, (uint8_t *)0);
         r = cr;
@@ -335,9 +365,17 @@ uint32_t led_set_solid_v4(void *lp5562, uint32_t r, uint32_t a, uint32_t b, uint
     return ((fw_led_set_solid_fn)FW_LED_SET_SOLID_ADDR)(lp5562, r, a, b, w);
 }
 
-/* Hook at 0x6005acfa (replacing bl 0x6007ffd0): refresh off-state charging LED color on each battery poll */
+/* Hook at 0x6005acfa (replacing bl 0x6007ffd0): capture live battery_service* & refresh off-state charging LED */
 void battery_poll_v4(void *batt_srv) {
     ((fw_batt_update_fn)FW_BATT_UPDATE_ADDR)(batt_srv);
+    if (batt_srv) {
+        volatile v4_batt_cache_t *bc = (volatile v4_batt_cache_t *)V4_BATT_CACHE_ADDR;
+        const volatile uint8_t *srv = (const volatile uint8_t *)batt_srv;
+        bc->batt_srv = (uint32_t)batt_srv;
+        bc->soc = *(const volatile uint16_t *)(srv + 0x180u);
+        bc->chg = *(const volatile uint32_t *)(srv + 0x184u);
+        bc->magic = V4_BATT_MAGIC;
+    }
     if (v4_is_off_charging()) {
         uint8_t cr = 0u, ca = 0u, cw = 0u;
         v4_battery_color(120u, &cr, &ca, &cw, (uint8_t *)0);
