@@ -5,6 +5,8 @@ MEMORY {
 SECTIONS {
     .patch : ALIGN(4) {
         KEEP(*(.rodata.strings))
+        . = ALIGN(4);
+        KEEP(*(.rodata.v4_cfg))
         *(.rodata .rodata.*)
         . = ALIGN(4);
         KEEP(*(.text.stubs))

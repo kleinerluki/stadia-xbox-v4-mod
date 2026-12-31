@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """
-Stadia Xbox Mod Flasher (v4.4) — Modern Lightweight Bilingual (DE/EN) Windows GUI.
+Stadia Xbox Mod Flasher (v4.6) — Modern Lightweight Bilingual (DE/EN) Windows GUI.
 
 Features:
   - Live USB detection (SDP FR/SP, Flashloader, Google Bootloader, Xbox USB)
   - Dual USB backend: native Windows HID (no Zadig required) + WinUSB/libusb fallback
-  - Local patching of user-provided `v2.3-final.bin` with customizable Stick & Trigger deadzones
-    and toggleable BLE auto-reconnect fixes (Android TV 12 / Tesla / strict TVs)
+  - Local patching of user-provided `v2.3-final.bin` with customizable Stick & Trigger deadzones,
+    Mode-2 rumble intensity, 500 Hz fast BLE polling, BLE auto-reconnect fixes, and a collapsible
+    6-slot Shortcut & Button Combo Customizer (defaults active when untouched)
   - Direct flashing of already-patched `.bin` files
   - 100% license-clean: bundles NO proprietary Google or wxl0055 binaries
 """
@@ -37,7 +38,7 @@ else:
 import patch_v23  # noqa: E402
 import usb_flasher  # noqa: E402
 
-APP_VERSION = "v4.5.1"
+APP_VERSION = "v4.6.0"
 
 URLS = {
     "v23": "https://github.com/wxl0055/stadia-xbox-controller-firmware",
@@ -46,10 +47,65 @@ URLS = {
     "repo": "https://github.com/kleinerluki/stadia-xbox-v4-mod",
 }
 
+# Ordered shortcut slots: (slot_key, allowed_action_ids, default_action_id)
+ALL_ACTIONS = [0, 1, 2, 3, 4, 5, 6, 7]
+TAP_ACTIONS = [0, 3, 4, 5, 6, 7]
+
+SHORTCUT_SLOTS: list[tuple[str, list[int], int]] = [
+    ("capture", ALL_ACTIONS, patch_v23.DEFAULT_SHORTCUTS["capture"]),
+    ("asst_tap", TAP_ACTIONS, patch_v23.DEFAULT_SHORTCUTS["asst_tap"]),
+    ("asst_hold", ALL_ACTIONS, patch_v23.DEFAULT_SHORTCUTS["asst_hold"]),
+    ("cap_asst", ALL_ACTIONS, patch_v23.DEFAULT_SHORTCUTS["cap_asst"]),
+    ("asst_opt", ALL_ACTIONS, patch_v23.DEFAULT_SHORTCUTS["asst_opt"]),
+    ("cap_menu", ALL_ACTIONS, patch_v23.DEFAULT_SHORTCUTS["cap_menu"]),
+]
+
+ACTION_LABELS: dict[str, dict[int, str]] = {
+    "de": {
+        0: "Deaktiviert (Keine Funktion)",
+        1: "Xbox Share / Screenshot (BLE 0x00B2)",
+        2: "Sniper-Modus: 50 % rechter Stick (LED: Warmweiß gehalten)",
+        3: "LED-Modus wechseln 0–3 (LED: Weiß / Rot+Orange / Rot / Aus)",
+        4: "Akkustand 2,5 s anzeigen (LED: Weiß / Warmweiß / Orange / Rot)",
+        5: "Bluetooth-Profil 1/2/3 wechseln (LED: 1× Weiß / 2× Orange / 3× Rot + Neustart)",
+        6: "Hair-Trigger LT/RT Sofort-100 % An/Aus (LED: 2× Orange=An / 1× Weiß=Aus)",
+        7: "Nintendo/Retro A↔B & X↔Y Tausch An/Aus (LED: 2× Rot-Orange=An / 1× Weiß=Aus)",
+    },
+    "en": {
+        0: "Disabled (No Action)",
+        1: "Xbox Share / Screenshot (BLE 0x00B2)",
+        2: "Sniper Mode: 50% Right Stick (LED: Warm White while held)",
+        3: "Cycle LED Mode 0–3 (LED: White / Red+Orange / Red / Off)",
+        4: "Show Battery Level 2.5s (LED: White / Warm / Orange / Red)",
+        5: "Switch Bluetooth Profile 1/2/3 (LED: 1× White / 2× Orange / 3× Red + Reboot)",
+        6: "Hair-Triggers LT/RT Instant-100% On/Off (LED: 2× Orange=On / 1× White=Off)",
+        7: "Nintendo/Retro A↔B & X↔Y Swap On/Off (LED: 2× Red-Orange=On / 1× White=Off)",
+    },
+}
+
+SLOT_LABELS: dict[str, dict[str, str]] = {
+    "de": {
+        "capture": "Capture-Taste (Drücken / Halten):",
+        "asst_tap": "Assistant-Taste (Kurz tippen):",
+        "asst_hold": "Assistant-Taste (Gedrückt halten):",
+        "cap_asst": "Capture + Assistant (Kombi):",
+        "asst_opt": "Assistant + ··· Options (Kombi):",
+        "cap_menu": "Capture + ≡ Menü (Kombi):",
+    },
+    "en": {
+        "capture": "Capture Button (Press / Hold):",
+        "asst_tap": "Assistant Button (Short Tap):",
+        "asst_hold": "Assistant Button (Hold):",
+        "cap_asst": "Capture + Assistant (Combo):",
+        "asst_opt": "Assistant + ··· Options (Combo):",
+        "cap_menu": "Capture + ≡ Menu (Combo):",
+    },
+}
+
 STRINGS = {
     "de": {
         "title": f"Stadia Xbox Mod Flasher {APP_VERSION}",
-        "subtitle": "Xbox BLE Auto-Reconnect • Akku-LED (An & Aus/Laden) • Deadzones • Sniper-Modus",
+        "subtitle": "Xbox BLE Auto-Reconnect • 3 BT-Profile • 500 Hz BLE • Akku-LED • Shortcut-Konfigurator",
         "card_device": "1. Controller-Status (USB Live-Erkennung)",
         "sdp_hint": "SDP-Modus: Ausstecken/Aus → ··· (Options) halten & USB-C einstecken → Sound abwarten → ··· + Assistant + A + Y drücken → Sound abwarten.",
         "link_v23": "v2.3-final.bin laden",
@@ -69,7 +125,7 @@ STRINGS = {
         "lbl_fl": "Flashloader (restricted_ivt_flashloader.bin):",
         "btn_browse": "Durchsuchen…",
         "fw_none": "Bitte v2.3-final.bin von wxl0055 auswählen",
-        "fw_v23_ok": "✓ Original v2.3-final.bin verifiziert — v4.5-Mod wird live angewendet",
+        "fw_v23_ok": "✓ Original v2.3-final.bin verifiziert — v4.6-Mod wird live angewendet",
         "fw_custom": "ℹ Benutzerdefinierte / bereits gepatchte .bin — wird direkt unverändert geflasht",
         "fw_html": "✗ Das ist eine GitHub-HTML-Webseite! Bitte auf GitHub den 'Download raw file'-Button (~1,03 MB) nutzen.",
         "fw_err": "✗ Datei konnte nicht gelesen werden",
@@ -78,11 +134,22 @@ STRINGS = {
         "card_mod": "3. Mod-Einstellungen (aktiv bei v2.3-final.bin)",
         "lbl_stick": "Stick-Deadzone innen (Original: 12,5 %):",
         "lbl_trig": "Trigger-Ruhe-Deadzone (Original: 10,0 %):",
+        "lbl_m2_rumble": "Vibration im roten Kino-Modus 2 (LED bleibt 100 %):",
         "chk_conn_adv": "Connect-Only Advertising Fix (Auto-Reconnect für Tesla / Samsung TVs)",
         "chk_srv_chg": "GATT Service Changed unterdrücken (Android TV 12 / Samsung TV — für Tesla abwählen)",
+        "chk_fast_ble": "500 Hz Schnelles Bluetooth-Polling (2 ms statt 4 ms / 250 Hz — geringere Latenz)",
+        "sc_toggle_closed_def": "▸ Shortcuts & Tastenbelegung anpassen (Optional — Standardfunktionen aktiv)",
+        "sc_toggle_closed_cus": "▸ Shortcuts & Tastenbelegung anpassen (Eigene Belegung aktiv ✓)",
+        "sc_toggle_open_def": "▾ Shortcuts & Tastenbelegung anpassen (Standardfunktionen aktiv)",
+        "sc_toggle_open_cus": "▾ Shortcuts & Tastenbelegung anpassen (Eigene Belegung aktiv ✓)",
+        "sc_hint": (
+            "Wählst du hier nichts aus, bleiben automatisch die gewohnten Standardfunktionen aktiv "
+            "(keine versteckten Zusatzkombis). Jede Aktion zeigt ihre passende LED-Bestätigung direkt in der Auswahl:"
+        ),
+        "btn_sc_reset": "Standard wiederherstellen",
         "mod_summary": (
-            "Enthalten: Xbox Series X|S BLE + Auto-Reconnect  •  Akku-Farbe: Capture+Assistant (an) & Aus+Laden  •  "
-            "4 LED-Modi (Start: Weiß, kurz Assistant = umschalten)  •  Assistant halten = 50 % Sniper  •  Capture = Xbox Share"
+            "Standard ohne Anpassung: Capture = Xbox Share  •  Assistant tippen = 4 LED-Modi (Modus 2 mit sanfterem Rumble)  •  "
+            "Assistant halten = 50 % Sniper  •  Capture+Assistant = Akku-Farbe (auch bei Aus & Laden)"
         ),
         "btn_save": "Nur gepatchte .bin speichern",
         "btn_flash": "Patchen & Controller flashen",
@@ -105,7 +172,7 @@ STRINGS = {
     },
     "en": {
         "title": f"Stadia Xbox Mod Flasher {APP_VERSION}",
-        "subtitle": "Xbox BLE Auto-Reconnect • Battery Color LED (On & Off-Charge) • Deadzones • Sniper Mode",
+        "subtitle": "Xbox BLE Auto-Reconnect • 3 BT Profiles • 500 Hz BLE • Battery LED • Shortcut Customizer",
         "card_device": "1. Controller Status (Live USB Detection)",
         "sdp_hint": "SDP Mode: Unplug/Power off → hold ··· (Options) while plugging USB-C → wait for sound → press ··· + Assistant + A + Y → wait for sound.",
         "link_v23": "Get v2.3-final.bin",
@@ -125,7 +192,7 @@ STRINGS = {
         "lbl_fl": "Flashloader (restricted_ivt_flashloader.bin):",
         "btn_browse": "Browse…",
         "fw_none": "Please select v2.3-final.bin from wxl0055",
-        "fw_v23_ok": "✓ Original v2.3-final.bin verified — v4.5 mod will be applied live",
+        "fw_v23_ok": "✓ Original v2.3-final.bin verified — v4.6 mod will be applied live",
         "fw_custom": "ℹ Custom / already patched .bin — will be flashed directly as-is",
         "fw_html": "✗ This is a GitHub HTML webpage! Use the 'Download raw file' button on GitHub (~1.03 MB).",
         "fw_err": "✗ Could not read file",
@@ -134,11 +201,22 @@ STRINGS = {
         "card_mod": "3. Mod Settings (Active for v2.3-final.bin)",
         "lbl_stick": "Inner Stick Deadzone (Stock: 12.5%):",
         "lbl_trig": "Trigger Rest Deadzone (Stock: 10.0%):",
+        "lbl_m2_rumble": "Mode-2 Dark-Room Rumble Strength (LED stays 100%):",
         "chk_conn_adv": "Connect-Only Advertising Fix (Auto-reconnect for Tesla / Samsung TVs)",
         "chk_srv_chg": "Suppress GATT Service Changed (Android TV 12 / Samsung TV — uncheck for Tesla)",
+        "chk_fast_ble": "500 Hz Fast Bluetooth Input Polling (2 ms vs 4 ms / 250 Hz stock — lower latency)",
+        "sc_toggle_closed_def": "▸ Customize Shortcuts & Button Combos (Optional — Defaults active)",
+        "sc_toggle_closed_cus": "▸ Customize Shortcuts & Button Combos (Custom mapping active ✓)",
+        "sc_toggle_open_def": "▾ Customize Shortcuts & Button Combos (Defaults active)",
+        "sc_toggle_open_cus": "▾ Customize Shortcuts & Button Combos (Custom mapping active ✓)",
+        "sc_hint": (
+            "If left untouched, only the familiar default shortcuts remain active "
+            "(no extra combos enabled). Each option lists its action and LED ring feedback:"
+        ),
+        "btn_sc_reset": "Reset Defaults",
         "mod_summary": (
-            "Included: Xbox Series X|S BLE + Auto-Reconnect  •  Battery Color: Capture+Assistant (on) & Off-Charge  •  "
-            "4 LED Modes (Default: White, tap Assistant)  •  Hold Assistant = 50% Sniper  •  Capture = Xbox Share"
+            "Untouched defaults: Capture = Xbox Share  •  Tap Assistant = 4 LED Modes (Mode 2 with gentler rumble)  •  "
+            "Hold Assistant = 50% Sniper  •  Capture+Assistant = Battery Color (also while Off & Charging)"
         ),
         "btn_save": "Save Patched .bin Only",
         "btn_flash": "Patch & Flash Controller",
@@ -180,13 +258,17 @@ class StadiaModFlasherApp(ctk.CTk):
 
         self.lang = _detect_default_lang()
         self.fw_path = ""
-        self.fw_mode = "none"  # "none", "v23", "custom"
+        self.fw_mode = "none"  # "none", "v23", "custom", "html", "error"
         self.fl_path = ""
         self.dev_status = usb_flasher.DeviceStatus("none")
         self.is_flashing = False
+        self.shortcuts_expanded = False
+        self.slot_values: dict[str, int] = dict(patch_v23.DEFAULT_SHORTCUTS)
+        self.slot_lbl_widgets: dict[str, ctk.CTkLabel] = {}
+        self.slot_opt_widgets: dict[str, ctk.CTkOptionMenu] = {}
 
-        self.geometry("760x830")
-        self.minsize(700, 770)
+        self.geometry("800x880")
+        self.minsize(730, 760)
 
         self._build_ui()
         self._auto_find_files()
@@ -197,16 +279,16 @@ class StadiaModFlasherApp(ctk.CTk):
         return STRINGS[self.lang][key]
 
     # ------------------------------------------------------------------
-    # UI Construction
+    # UI Construction (ALL CTkFont sizes strictly integers for Windows Tk)
     # ------------------------------------------------------------------
 
     def _build_ui(self) -> None:
         self.grid_columnconfigure(0, weight=1)
-        self.grid_rowconfigure(4, weight=1)
+        self.grid_rowconfigure(1, weight=1)
 
-        # Header
+        # Header (pinned top)
         hdr = ctk.CTkFrame(self, fg_color="transparent")
-        hdr.grid(row=0, column=0, padx=20, pady=(16, 8), sticky="ew")
+        hdr.grid(row=0, column=0, padx=20, pady=(14, 6), sticky="ew")
         hdr.grid_columnconfigure(0, weight=1)
 
         title_box = ctk.CTkFrame(hdr, fg_color="transparent")
@@ -225,13 +307,18 @@ class StadiaModFlasherApp(ctk.CTk):
         self.lang_switch.set(self.lang.upper())
         self.lang_switch.grid(row=0, column=1, sticky="e")
 
+        # Main scrollable body (Cards 1, 2, 3 + expandable Shortcut Customizer)
+        body = ctk.CTkScrollableFrame(self, fg_color="transparent")
+        body.grid(row=1, column=0, padx=12, pady=2, sticky="nsew")
+        body.grid_columnconfigure(0, weight=1)
+
         # Card 1: Live Controller Status
-        c_dev = ctk.CTkFrame(self, corner_radius=12)
-        c_dev.grid(row=1, column=0, padx=20, pady=6, sticky="ew")
+        c_dev = ctk.CTkFrame(body, corner_radius=12)
+        c_dev.grid(row=0, column=0, padx=8, pady=5, sticky="ew")
         c_dev.grid_columnconfigure(0, weight=1)
 
         self.lbl_card_dev = ctk.CTkLabel(c_dev, text="", font=ctk.CTkFont(size=14, weight="bold"))
-        self.lbl_card_dev.grid(row=0, column=0, padx=16, pady=(12, 6), sticky="w")
+        self.lbl_card_dev.grid(row=0, column=0, padx=16, pady=(10, 4), sticky="w")
 
         self.status_badge = ctk.CTkLabel(
             c_dev,
@@ -240,11 +327,11 @@ class StadiaModFlasherApp(ctk.CTk):
             fg_color="#374151",
             text_color="#F3F4F6",
             padx=12,
-            pady=8,
+            pady=7,
             anchor="w",
             font=ctk.CTkFont(size=13, weight="bold"),
         )
-        self.status_badge.grid(row=1, column=0, padx=16, pady=(0, 6), sticky="ew")
+        self.status_badge.grid(row=1, column=0, padx=16, pady=(0, 5), sticky="ew")
 
         self.lbl_sdp_hint = ctk.CTkLabel(
             c_dev,
@@ -252,12 +339,12 @@ class StadiaModFlasherApp(ctk.CTk):
             text_color="#9CA3AF",
             font=ctk.CTkFont(size=11),
             justify="left",
-            wraplength=680,
+            wraplength=700,
         )
-        self.lbl_sdp_hint.grid(row=2, column=0, padx=16, pady=(0, 8), sticky="w")
+        self.lbl_sdp_hint.grid(row=2, column=0, padx=16, pady=(0, 6), sticky="w")
 
         links_row = ctk.CTkFrame(c_dev, fg_color="transparent")
-        links_row.grid(row=3, column=0, padx=16, pady=(0, 12), sticky="w")
+        links_row.grid(row=3, column=0, padx=16, pady=(0, 10), sticky="w")
         self.btn_link_v23 = ctk.CTkButton(links_row, text="", height=26, fg_color="#1F2937", hover_color="#374151",
                                           font=ctk.CTkFont(size=11), command=lambda: webbrowser.open(URLS["v23"]))
         self.btn_link_v23.pack(side="left", padx=(0, 8))
@@ -272,12 +359,12 @@ class StadiaModFlasherApp(ctk.CTk):
         self.btn_link_repo.pack(side="left")
 
         # Card 2: File Selection
-        c_files = ctk.CTkFrame(self, corner_radius=12)
-        c_files.grid(row=2, column=0, padx=20, pady=6, sticky="ew")
+        c_files = ctk.CTkFrame(body, corner_radius=12)
+        c_files.grid(row=1, column=0, padx=8, pady=5, sticky="ew")
         c_files.grid_columnconfigure(0, weight=1)
 
         self.lbl_card_files = ctk.CTkLabel(c_files, text="", font=ctk.CTkFont(size=14, weight="bold"))
-        self.lbl_card_files.grid(row=0, column=0, columnspan=2, padx=16, pady=(12, 6), sticky="w")
+        self.lbl_card_files.grid(row=0, column=0, columnspan=2, padx=16, pady=(10, 4), sticky="w")
 
         self.lbl_fw = ctk.CTkLabel(c_files, text="", font=ctk.CTkFont(size=12))
         self.lbl_fw.grid(row=1, column=0, columnspan=2, padx=16, pady=(2, 2), sticky="w")
@@ -288,7 +375,7 @@ class StadiaModFlasherApp(ctk.CTk):
         self.btn_fw.grid(row=2, column=1, padx=(0, 16), pady=(0, 2))
 
         self.lbl_fw_status = ctk.CTkLabel(c_files, text="", font=ctk.CTkFont(size=11), text_color="#9CA3AF")
-        self.lbl_fw_status.grid(row=3, column=0, columnspan=2, padx=16, pady=(0, 8), sticky="w")
+        self.lbl_fw_status.grid(row=3, column=0, columnspan=2, padx=16, pady=(0, 6), sticky="w")
 
         self.lbl_fl = ctk.CTkLabel(c_files, text="", font=ctk.CTkFont(size=12))
         self.lbl_fl.grid(row=4, column=0, columnspan=2, padx=16, pady=(2, 2), sticky="w")
@@ -299,47 +386,117 @@ class StadiaModFlasherApp(ctk.CTk):
         self.btn_fl.grid(row=5, column=1, padx=(0, 16), pady=(0, 2))
 
         self.lbl_fl_status = ctk.CTkLabel(c_files, text="", font=ctk.CTkFont(size=11), text_color="#9CA3AF")
-        self.lbl_fl_status.grid(row=6, column=0, columnspan=2, padx=16, pady=(0, 12), sticky="w")
+        self.lbl_fl_status.grid(row=6, column=0, columnspan=2, padx=16, pady=(0, 10), sticky="w")
 
-        # Card 3: Mod Settings
-        c_mod = ctk.CTkFrame(self, corner_radius=12)
-        c_mod.grid(row=3, column=0, padx=20, pady=6, sticky="ew")
+        # Card 3: Mod Settings + Collapsible Shortcut Customizer
+        c_mod = ctk.CTkFrame(body, corner_radius=12)
+        c_mod.grid(row=2, column=0, padx=8, pady=5, sticky="ew")
         c_mod.grid_columnconfigure(1, weight=1)
 
         self.lbl_card_mod = ctk.CTkLabel(c_mod, text="", font=ctk.CTkFont(size=14, weight="bold"))
-        self.lbl_card_mod.grid(row=0, column=0, columnspan=3, padx=16, pady=(12, 6), sticky="w")
+        self.lbl_card_mod.grid(row=0, column=0, columnspan=3, padx=16, pady=(10, 4), sticky="w")
 
         self.lbl_stick = ctk.CTkLabel(c_mod, text="", font=ctk.CTkFont(size=12))
-        self.lbl_stick.grid(row=1, column=0, padx=(16, 10), pady=4, sticky="w")
+        self.lbl_stick.grid(row=1, column=0, padx=(16, 10), pady=3, sticky="w")
         self.sld_stick = ctk.CTkSlider(c_mod, from_=2.0, to=12.5, number_of_steps=21, command=self._on_stick_slide)
         self.sld_stick.set(6.0)
-        self.sld_stick.grid(row=1, column=1, padx=8, pady=4, sticky="ew")
+        self.sld_stick.grid(row=1, column=1, padx=8, pady=3, sticky="ew")
         self.val_stick = ctk.CTkLabel(c_mod, text="6.0 %", width=58, font=ctk.CTkFont(size=12, weight="bold"))
-        self.val_stick.grid(row=1, column=2, padx=(0, 16), pady=4, sticky="e")
+        self.val_stick.grid(row=1, column=2, padx=(0, 16), pady=3, sticky="e")
 
         self.lbl_trig = ctk.CTkLabel(c_mod, text="", font=ctk.CTkFont(size=12))
-        self.lbl_trig.grid(row=2, column=0, padx=(16, 10), pady=4, sticky="w")
+        self.lbl_trig.grid(row=2, column=0, padx=(16, 10), pady=3, sticky="w")
         self.sld_trig = ctk.CTkSlider(c_mod, from_=1.0, to=10.0, number_of_steps=18, command=self._on_trig_slide)
         self.sld_trig.set(2.5)
-        self.sld_trig.grid(row=2, column=1, padx=8, pady=4, sticky="ew")
+        self.sld_trig.grid(row=2, column=1, padx=8, pady=3, sticky="ew")
         self.val_trig = ctk.CTkLabel(c_mod, text="2.5 %", width=58, font=ctk.CTkFont(size=12, weight="bold"))
-        self.val_trig.grid(row=2, column=2, padx=(0, 16), pady=4, sticky="e")
+        self.val_trig.grid(row=2, column=2, padx=(0, 16), pady=3, sticky="e")
 
-        self.chk_conn_adv = ctk.CTkCheckBox(
-            c_mod,
-            text="",
-            font=ctk.CTkFont(size=12),
-        )
+        self.lbl_m2_rumble = ctk.CTkLabel(c_mod, text="", font=ctk.CTkFont(size=12))
+        self.lbl_m2_rumble.grid(row=3, column=0, padx=(16, 10), pady=3, sticky="w")
+        self.sld_m2_rumble = ctk.CTkSlider(c_mod, from_=0, to=100, number_of_steps=20, command=self._on_m2_rumble_slide)
+        self.sld_m2_rumble.set(55)
+        self.sld_m2_rumble.grid(row=3, column=1, padx=8, pady=3, sticky="ew")
+        self.val_m2_rumble = ctk.CTkLabel(c_mod, text="55 %", width=58, font=ctk.CTkFont(size=12, weight="bold"))
+        self.val_m2_rumble.grid(row=3, column=2, padx=(0, 16), pady=3, sticky="e")
+
+        self.chk_conn_adv = ctk.CTkCheckBox(c_mod, text="", font=ctk.CTkFont(size=12))
         self.chk_conn_adv.select()
-        self.chk_conn_adv.grid(row=3, column=0, columnspan=3, padx=16, pady=(6, 2), sticky="w")
+        self.chk_conn_adv.grid(row=4, column=0, columnspan=3, padx=16, pady=(6, 2), sticky="w")
 
-        self.chk_srv_chg = ctk.CTkCheckBox(
+        self.chk_srv_chg = ctk.CTkCheckBox(c_mod, text="", font=ctk.CTkFont(size=12))
+        self.chk_srv_chg.select()
+        self.chk_srv_chg.grid(row=5, column=0, columnspan=3, padx=16, pady=2, sticky="w")
+
+        self.chk_fast_ble = ctk.CTkCheckBox(c_mod, text="", font=ctk.CTkFont(size=12))
+        self.chk_fast_ble.select()
+        self.chk_fast_ble.grid(row=6, column=0, columnspan=3, padx=16, pady=(2, 6), sticky="w")
+
+        # Collapsible Shortcut Customizer Header Button
+        self.btn_sc_toggle = ctk.CTkButton(
             c_mod,
             text="",
-            font=ctk.CTkFont(size=12),
+            height=32,
+            anchor="w",
+            fg_color="#1F2937",
+            hover_color="#374151",
+            text_color="#E5E7EB",
+            font=ctk.CTkFont(size=12, weight="bold"),
+            command=self._toggle_shortcuts_panel,
         )
-        self.chk_srv_chg.select()
-        self.chk_srv_chg.grid(row=4, column=0, columnspan=3, padx=16, pady=(2, 4), sticky="w")
+        self.btn_sc_toggle.grid(row=7, column=0, columnspan=3, padx=16, pady=(2, 4), sticky="ew")
+
+        # Expandable Panel (hidden by default so UI stays uncluttered!)
+        self.frm_shortcuts = ctk.CTkFrame(c_mod, corner_radius=8, fg_color="#111827")
+        self.frm_shortcuts.grid_columnconfigure(1, weight=1)
+
+        sc_top = ctk.CTkFrame(self.frm_shortcuts, fg_color="transparent")
+        sc_top.grid(row=0, column=0, columnspan=2, padx=12, pady=(10, 6), sticky="ew")
+        sc_top.grid_columnconfigure(0, weight=1)
+
+        self.lbl_sc_hint = ctk.CTkLabel(
+            sc_top,
+            text="",
+            text_color="#9CA3AF",
+            font=ctk.CTkFont(size=11),
+            justify="left",
+            wraplength=520,
+        )
+        self.lbl_sc_hint.grid(row=0, column=0, padx=(0, 8), sticky="w")
+
+        self.btn_sc_reset = ctk.CTkButton(
+            sc_top,
+            text="",
+            width=150,
+            height=26,
+            fg_color="#374151",
+            hover_color="#4B5563",
+            font=ctk.CTkFont(size=11),
+            command=self._reset_shortcuts,
+        )
+        self.btn_sc_reset.grid(row=0, column=1, sticky="e")
+
+        for idx, (slot_key, _allowed, _def_id) in enumerate(SHORTCUT_SLOTS, start=1):
+            lbl = ctk.CTkLabel(self.frm_shortcuts, text="", font=ctk.CTkFont(size=12))
+            lbl.grid(row=idx, column=0, padx=(12, 10), pady=4, sticky="w")
+            opt = ctk.CTkOptionMenu(
+                self.frm_shortcuts,
+                values=[""],
+                font=ctk.CTkFont(size=11),
+                dropdown_font=ctk.CTkFont(size=11),
+                fg_color="#1F2937",
+                button_color="#2563EB",
+                button_hover_color="#1D4ED8",
+                command=lambda choice, sk=slot_key: self._on_slot_select(sk, choice),
+            )
+            opt.grid(row=idx, column=1, padx=(0, 12), pady=4, sticky="ew")
+            self.slot_lbl_widgets[slot_key] = lbl
+            self.slot_opt_widgets[slot_key] = opt
+
+        # Small bottom spacer inside frm_shortcuts
+        ctk.CTkFrame(self.frm_shortcuts, height=6, fg_color="transparent").grid(
+            row=len(SHORTCUT_SLOTS) + 1, column=0, columnspan=2
+        )
 
         self.lbl_mod_summary = ctk.CTkLabel(
             c_mod,
@@ -347,50 +504,102 @@ class StadiaModFlasherApp(ctk.CTk):
             text_color="#93C5FD",
             font=ctk.CTkFont(size=11),
             justify="left",
-            wraplength=680,
+            wraplength=700,
         )
-        self.lbl_mod_summary.grid(row=5, column=0, columnspan=3, padx=16, pady=(4, 12), sticky="w")
+        self.lbl_mod_summary.grid(row=9, column=0, columnspan=3, padx=16, pady=(4, 10), sticky="w")
 
-        # Card 4: Actions + Progress + Log
+        # Card 4: Actions + Progress + Log (pinned bottom)
         c_act = ctk.CTkFrame(self, corner_radius=12)
-        c_act.grid(row=4, column=0, padx=20, pady=(6, 16), sticky="nsew")
+        c_act.grid(row=2, column=0, padx=20, pady=(4, 14), sticky="ew")
         c_act.grid_columnconfigure(0, weight=1)
         c_act.grid_columnconfigure(1, weight=1)
-        c_act.grid_rowconfigure(2, weight=1)
 
         self.btn_save = ctk.CTkButton(
             c_act,
             text="",
-            height=40,
+            height=38,
             fg_color="#374151",
             hover_color="#4B5563",
             font=ctk.CTkFont(size=13, weight="bold"),
             command=self._on_save_only,
         )
-        self.btn_save.grid(row=0, column=0, padx=(16, 8), pady=(14, 10), sticky="ew")
+        self.btn_save.grid(row=0, column=0, padx=(16, 8), pady=(12, 8), sticky="ew")
 
         self.btn_flash = ctk.CTkButton(
             c_act,
             text="",
-            height=40,
+            height=38,
             fg_color="#2563EB",
             hover_color="#1D4ED8",
             font=ctk.CTkFont(size=13, weight="bold"),
             command=self._on_flash_click,
         )
-        self.btn_flash.grid(row=0, column=1, padx=(8, 16), pady=(14, 10), sticky="ew")
+        self.btn_flash.grid(row=0, column=1, padx=(8, 16), pady=(12, 8), sticky="ew")
 
         self.progress = ctk.CTkProgressBar(c_act, height=10)
         self.progress.set(0.0)
-        self.progress.grid(row=1, column=0, columnspan=2, padx=16, pady=(0, 10), sticky="ew")
+        self.progress.grid(row=1, column=0, columnspan=2, padx=16, pady=(0, 8), sticky="ew")
 
         self.log_box = ctk.CTkTextbox(
             c_act,
             font=ctk.CTkFont(family="Consolas" if sys.platform == "win32" else "monospace", size=11),
             state="disabled",
-            height=130,
+            height=105,
         )
-        self.log_box.grid(row=2, column=0, columnspan=2, padx=16, pady=(0, 14), sticky="nsew")
+        self.log_box.grid(row=2, column=0, columnspan=2, padx=16, pady=(0, 12), sticky="ew")
+
+    # ------------------------------------------------------------------
+    # Collapsible Shortcut Customizer Helpers
+    # ------------------------------------------------------------------
+
+    def _is_custom_shortcuts(self) -> bool:
+        return self.slot_values != patch_v23.DEFAULT_SHORTCUTS
+
+    def _update_shortcut_toggle_label(self) -> None:
+        cus = self._is_custom_shortcuts()
+        if self.shortcuts_expanded:
+            key = "sc_toggle_open_cus" if cus else "sc_toggle_open_def"
+        else:
+            key = "sc_toggle_closed_cus" if cus else "sc_toggle_closed_def"
+        self.btn_sc_toggle.configure(
+            text=self.t(key),
+            text_color="#34D399" if cus else "#E5E7EB",
+        )
+
+    def _toggle_shortcuts_panel(self) -> None:
+        self.shortcuts_expanded = not self.shortcuts_expanded
+        if self.shortcuts_expanded:
+            self.frm_shortcuts.grid(row=8, column=0, columnspan=3, padx=16, pady=(2, 6), sticky="ew")
+        else:
+            self.frm_shortcuts.grid_forget()
+        self._update_shortcut_toggle_label()
+
+    def _refresh_shortcut_dropdowns(self) -> None:
+        act_map = ACTION_LABELS[self.lang]
+        slot_map = SLOT_LABELS[self.lang]
+        for slot_key, allowed_ids, _def_id in SHORTCUT_SLOTS:
+            self.slot_lbl_widgets[slot_key].configure(text=slot_map[slot_key])
+            choices = [act_map[aid] for aid in allowed_ids]
+            opt = self.slot_opt_widgets[slot_key]
+            opt.configure(values=choices)
+            cur_id = self.slot_values[slot_key]
+            if cur_id not in allowed_ids:
+                cur_id = allowed_ids[0]
+                self.slot_values[slot_key] = cur_id
+            opt.set(act_map[cur_id])
+        self._update_shortcut_toggle_label()
+
+    def _on_slot_select(self, slot_key: str, selected_label: str) -> None:
+        act_map = ACTION_LABELS[self.lang]
+        for aid, label in act_map.items():
+            if label == selected_label:
+                self.slot_values[slot_key] = aid
+                break
+        self._update_shortcut_toggle_label()
+
+    def _reset_shortcuts(self) -> None:
+        self.slot_values = dict(patch_v23.DEFAULT_SHORTCUTS)
+        self._refresh_shortcut_dropdowns()
 
     # ------------------------------------------------------------------
     # Language & UI Updates
@@ -418,11 +627,16 @@ class StadiaModFlasherApp(ctk.CTk):
         self.lbl_card_mod.configure(text=self.t("card_mod"))
         self.lbl_stick.configure(text=self.t("lbl_stick"))
         self.lbl_trig.configure(text=self.t("lbl_trig"))
+        self.lbl_m2_rumble.configure(text=self.t("lbl_m2_rumble"))
         self.chk_conn_adv.configure(text=self.t("chk_conn_adv"))
         self.chk_srv_chg.configure(text=self.t("chk_srv_chg"))
+        self.chk_fast_ble.configure(text=self.t("chk_fast_ble"))
+        self.lbl_sc_hint.configure(text=self.t("sc_hint"))
+        self.btn_sc_reset.configure(text=self.t("btn_sc_reset"))
         self.lbl_mod_summary.configure(text=self.t("mod_summary"))
         self.btn_save.configure(text=self.t("btn_save"))
 
+        self._refresh_shortcut_dropdowns()
         self._refresh_file_labels()
         self._render_device_status()
         if not self.is_flashing:
@@ -439,6 +653,10 @@ class StadiaModFlasherApp(ctk.CTk):
     def _on_trig_slide(self, val: float) -> None:
         v = round(val * 2) / 2
         self.val_trig.configure(text=f"{v:.1f} %")
+
+    def _on_m2_rumble_slide(self, val: float) -> None:
+        v = int(round(val / 5.0) * 5)
+        self.val_m2_rumble.configure(text=f"{v} %")
 
     def _log(self, msg: str) -> None:
         self.log_box.configure(state="normal")
@@ -511,31 +729,35 @@ class StadiaModFlasherApp(ctk.CTk):
         self.ent_fl.insert(0, path)
         self._refresh_file_labels()
 
+    def _set_mod_controls_state(self, state: str) -> None:
+        self.sld_stick.configure(state=state)
+        self.sld_trig.configure(state=state)
+        self.sld_m2_rumble.configure(state=state)
+        self.chk_conn_adv.configure(state=state)
+        self.chk_srv_chg.configure(state=state)
+        self.chk_fast_ble.configure(state=state)
+        self.btn_sc_toggle.configure(state=state)
+        self.btn_sc_reset.configure(state=state)
+        for opt in self.slot_opt_widgets.values():
+            opt.configure(state=state)
+
     def _refresh_file_labels(self) -> None:
         if self.fw_mode == "v23":
             self.lbl_fw_status.configure(text=self.t("fw_v23_ok"), text_color="#34D399")
-            self.sld_stick.configure(state="normal")
-            self.sld_trig.configure(state="normal")
-            self.chk_conn_adv.configure(state="normal")
-            self.chk_srv_chg.configure(state="normal")
+            self._set_mod_controls_state("normal")
             if not self.is_flashing:
                 self.btn_flash.configure(text=self.t("btn_flash"))
         elif self.fw_mode == "custom":
             self.lbl_fw_status.configure(text=self.t("fw_custom"), text_color="#60A5FA")
-            self.sld_stick.configure(state="disabled")
-            self.sld_trig.configure(state="disabled")
-            self.chk_conn_adv.configure(state="disabled")
-            self.chk_srv_chg.configure(state="disabled")
+            self._set_mod_controls_state("disabled")
             if not self.is_flashing:
                 self.btn_flash.configure(text=self.t("btn_flash_direct"))
         elif self.fw_mode == "html":
             self.lbl_fw_status.configure(text=self.t("fw_html"), text_color="#F87171")
-            self.sld_stick.configure(state="disabled")
-            self.sld_trig.configure(state="disabled")
-            self.chk_conn_adv.configure(state="disabled")
-            self.chk_srv_chg.configure(state="disabled")
+            self._set_mod_controls_state("disabled")
         elif self.fw_mode == "error":
             self.lbl_fw_status.configure(text=self.t("fw_err"), text_color="#F87171")
+            self._set_mod_controls_state("disabled")
         else:
             self.lbl_fw_status.configure(text=self.t("fw_none"), text_color="#9CA3AF")
 
@@ -577,20 +799,27 @@ class StadiaModFlasherApp(ctk.CTk):
     # Patch & Flash Actions
     # ------------------------------------------------------------------
 
+    def _collect_mod_params(self) -> dict:
+        return {
+            "stick_dz": round(self.sld_stick.get() * 2) / 2,
+            "trigger_dz": round(self.sld_trig.get() * 2) / 2,
+            "mode2_rumble_pct": int(round(self.sld_m2_rumble.get() / 5.0) * 5),
+            "ble_poll_ms": 2 if bool(self.chk_fast_ble.get()) else 4,
+            "connect_only_adv": bool(self.chk_conn_adv.get()),
+            "suppress_service_changed": bool(self.chk_srv_chg.get()),
+            "shortcuts": dict(self.slot_values),
+        }
+
     def _on_save_only(self) -> None:
         if self.fw_mode != "v23" or not self.fw_path:
             messagebox.showwarning(self.t("title"), self.t("err_need_v23"))
             return
 
-        stick_dz = round(self.sld_stick.get() * 2) / 2
-        trig_dz = round(self.sld_trig.get() * 2) / 2
-        conn_adv = bool(self.chk_conn_adv.get())
-        suppress_sc = bool(self.chk_srv_chg.get())
-
+        params = self._collect_mod_params()
         default_name = (
-            "v2.3-xbox-v4.5-tesla-mod.bin"
-            if (conn_adv and not suppress_sc)
-            else "v2.3-xbox-v4.5-mod.bin"
+            "v2.3-xbox-v4.6-tesla-mod.bin"
+            if (params["connect_only_adv"] and not params["suppress_service_changed"])
+            else "v2.3-xbox-v4.6-mod.bin"
         )
         out_path = filedialog.asksaveasfilename(
             title=self.t("btn_save"),
@@ -603,17 +832,12 @@ class StadiaModFlasherApp(ctk.CTk):
 
         try:
             raw = Path(self.fw_path).read_bytes()
-            patched, sha = patch_v23.patch_firmware_bytes(
-                raw,
-                stick_dz=stick_dz,
-                trigger_dz=trig_dz,
-                connect_only_adv=conn_adv,
-                suppress_service_changed=suppress_sc,
-            )
+            patched, sha = patch_v23.patch_firmware_bytes(raw, **params)
             Path(out_path).write_bytes(patched)
             self._log(
-                f"[OK] Saved {out_path} (Stick={stick_dz:.1f}%, Trig={trig_dz:.1f}%, "
-                f"ConnADV={'ON' if conn_adv else 'OFF'}, SuppressSC={'ON' if suppress_sc else 'OFF'}, "
+                f"[OK] Saved {out_path} (Stick={params['stick_dz']:.1f}%, Trig={params['trigger_dz']:.1f}%, "
+                f"M2Rumble={params['mode2_rumble_pct']}%, BLE={1000 // params['ble_poll_ms']}Hz, "
+                f"CustomShortcuts={'YES' if self._is_custom_shortcuts() else 'DEFAULT'}, "
                 f"SHA-256={sha[:16]}...)"
             )
             messagebox.showinfo(self.t("save_ok_title"), self.t("save_ok_msg").format(path=out_path, sha=sha))
@@ -626,6 +850,9 @@ class StadiaModFlasherApp(ctk.CTk):
             return
         if not self.fw_path or not Path(self.fw_path).is_file():
             messagebox.showwarning(self.t("title"), self.t("err_no_fw"))
+            return
+        if self.fw_mode in ("html", "error"):
+            messagebox.showwarning(self.t("title"), self.lbl_fw_status.cget("text"))
             return
 
         st = usb_flasher.detect_device()
@@ -644,14 +871,10 @@ class StadiaModFlasherApp(ctk.CTk):
         self.btn_save.configure(state="disabled")
         self.progress.set(0.02)
 
-        stick_dz = round(self.sld_stick.get() * 2) / 2
-        trig_dz = round(self.sld_trig.get() * 2) / 2
-        conn_adv = bool(self.chk_conn_adv.get())
-        suppress_sc = bool(self.chk_srv_chg.get())
-
+        params = self._collect_mod_params()
         threading.Thread(
             target=self._flash_worker,
-            args=(self.fw_path, self.fw_mode, self.fl_path, stick_dz, trig_dz, conn_adv, suppress_sc),
+            args=(self.fw_path, self.fw_mode, self.fl_path, params),
             daemon=True,
         ).start()
 
@@ -660,10 +883,7 @@ class StadiaModFlasherApp(ctk.CTk):
         fw_path: str,
         fw_mode: str,
         fl_path: str,
-        stick_dz: float,
-        trig_dz: float,
-        conn_adv: bool,
-        suppress_sc: bool,
+        params: dict,
     ) -> None:
         def log(m: str) -> None:
             self.after(0, lambda: self._log(m))
@@ -675,16 +895,12 @@ class StadiaModFlasherApp(ctk.CTk):
             raw = Path(fw_path).read_bytes()
             if fw_mode == "v23":
                 log(
-                    f"Patching v2.3-final.bin (Stick DZ={stick_dz:.1f}%, Trigger DZ={trig_dz:.1f}%, "
-                    f"ConnADV={'ON' if conn_adv else 'OFF'}, SuppressSC={'ON' if suppress_sc else 'OFF'})..."
+                    f"Patching v2.3-final.bin (Stick={params['stick_dz']:.1f}%, Trig={params['trigger_dz']:.1f}%, "
+                    f"M2Rumble={params['mode2_rumble_pct']}%, BLE={1000 // params['ble_poll_ms']}Hz, "
+                    f"ConnADV={'ON' if params['connect_only_adv'] else 'OFF'}, "
+                    f"SuppressSC={'ON' if params['suppress_service_changed'] else 'OFF'})..."
                 )
-                fw_bytes, sha = patch_v23.patch_firmware_bytes(
-                    raw,
-                    stick_dz=stick_dz,
-                    trigger_dz=trig_dz,
-                    connect_only_adv=conn_adv,
-                    suppress_service_changed=suppress_sc,
-                )
+                fw_bytes, sha = patch_v23.patch_firmware_bytes(raw, **params)
                 log(f"Patched in memory! SHA-256: {sha}")
             else:
                 fw_bytes = raw

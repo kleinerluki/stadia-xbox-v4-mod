@@ -1,5 +1,5 @@
 ====================================================================
-Stadia Xbox Mod Flasher v4.5 — Quick Start (Deutsch / English)
+Stadia Xbox Mod Flasher v4.6 — Quick Start (Deutsch / English)
 ====================================================================
 
 [DEUTSCH]
@@ -19,10 +19,16 @@ So geht's:
   1. StadiaModFlasher.exe starten (Sprache oben rechts: DE / EN).
   2. v2.3-final.bin und restricted_ivt_flashloader.bin auswaehlen
      (oder einfach in denselben Ordner wie die .exe legen -> Auto-Erkennung).
-  3. Wunsch-Deadzones per Schieberegler waehlen (Standard: 6,0 % Stick / 2,5 % Trigger).
-     BLE Auto-Reconnect Optionen:
-     - Standard (beide Haken an): Empfohlen fuer Android TV 12 / Samsung TV / Windows.
-     - Fuer Tesla: "GATT Service Changed unterdruecken" abwaehlen!
+  3. Einstellungen waehlen:
+     - Deadzones: Standard 6,0 % Stick / 2,5 % Trigger
+     - Vibration im roten Kino-Modus 2: Standard 55 % (LED blinkt weiter mit 100 %!)
+     - 500 Hz Schnelles Bluetooth-Polling (2 ms statt 4 ms): Standard AN
+     - BLE Auto-Reconnect: Beide Haken AN fuer Android TV 12 / Samsung TV / Windows
+       (fuer Tesla: "GATT Service Changed unterdruecken" abwaehlen!)
+     - Optional aufklappbar: "Shortcuts & Tastenbelegung anpassen"
+       (Waehlst du nichts aus, bleiben nur die gewohnten Standard-Shortcuts aktiv.
+        Aufgeklappt kannst du z.B. Bluetooth-Profilwechsel fuer 3 Geraete,
+        Hair-Trigger oder Nintendo A<->B / X<->Y Tausch frei belegen!)
   4. Controller in den SDP-Modus bringen:
      - Controller ausstecken & ausschalten (Stadia-Taste ~4 Sek. halten).
      - ··· (Options) gedrueckt halten + USB-C an PC anstecken -> Windows-Sound abwarten.
@@ -30,10 +36,10 @@ So geht's:
   5. Auf "Patchen & Controller flashen" klicken und warten, bis "Done!" erscheint.
   6. Koppeln per Bluetooth: Stadia + Y halten (oranges Blinken).
 
-LED-Modi, Akku-Farbe & Zusatztasten nach dem Flash:
+Standard-Funktionen nach dem Flash (wenn Shortcuts nicht geaendert wurden):
   - Start-Licht: Normales Standard-Weiss (Modus 0)
   - Google Assistant kurz tippen: LED-Modi wechseln
-      0 = Standard-Weiss | 1 = Rumble+Trigger | 2 = Kino (nur Rumble) | 3 = Aus
+      0 = Standard-Weiss | 1 = Rumble+Trigger | 2 = Kino (nur Rumble, 55 % Vibration) | 3 = Aus
   - Google Assistant gedrueckt halten: Sniper-Modus (50 % rechter Stick)
   - Capture-Taste: Xbox Share (BLE)
   - Capture + Assistant zusammen: Zeigt Akkustand 2,5 Sek. als Farbe an
@@ -59,10 +65,15 @@ Steps:
   1. Launch StadiaModFlasher.exe (toggle DE / EN in the top right).
   2. Select v2.3-final.bin and restricted_ivt_flashloader.bin
      (or place them in the same folder as the .exe for auto-detection).
-  3. Adjust Stick & Trigger deadzones (default: 6.0% Stick / 2.5% Trigger).
-     BLE Auto-Reconnect Options:
-     - Default (both checked): Recommended for Android TV 12 / Samsung TV / Windows.
-     - For Tesla: Uncheck "Suppress GATT Service Changed"!
+  3. Adjust Mod Settings:
+     - Deadzones: Default 6.0% Stick / 2.5% Trigger
+     - Mode-2 Dark-Room Rumble Strength: Default 55% (LED flash stays 100%!)
+     - 500 Hz Fast Bluetooth Input Polling (2 ms vs 4 ms stock): Default ON
+     - BLE Auto-Reconnect: Both checked for Android TV 12 / Samsung TV / Windows
+       (for Tesla: uncheck "Suppress GATT Service Changed"!)
+     - Optional collapsible panel: "Customize Shortcuts & Button Combos"
+       (Leave untouched for familiar default shortcuts, or expand to map
+        3-Device Bluetooth Profile Switching, Hair-Triggers, or Retro ABXY Swap!)
   4. Put controller into SDP mode:
      - Unplug & power off (hold Stadia button ~4s if needed).
      - Hold ··· (Options) while plugging USB-C into PC -> wait for Windows sound.
@@ -70,10 +81,10 @@ Steps:
   5. Click "Patch & Flash Controller" and wait until "Done!" appears.
   6. Pair via Bluetooth: hold Stadia + Y (orange blink).
 
-Controls & Battery LED After Flashing:
+Default Controls After Flashing (when Shortcuts are left untouched):
   - Default light on boot: Standard White (Mode 0)
   - Short-tap Google Assistant: Cycle LED modes
-      0 = Standard White | 1 = Rumble+Trigger | 2 = Dark-Room (Rumble only) | 3 = Off
+      0 = Standard White | 1 = Rumble+Trigger | 2 = Dark-Room (55% gentler rumble) | 3 = Off
   - Hold Google Assistant: Sniper Mode (50% right-stick precision)
   - Capture button: Xbox Share (BLE)
   - Capture + Assistant together: Show live battery color for 2.5s

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Builds v2.3-xbox-v4.3-mod.bin from C + Thumb-2 assembly source on top of v2.3-final.bin.
+Builds v2.3-xbox-v4.6-mod.bin from C + Thumb-2 assembly source on top of v2.3-final.bin.
 
 Requirements: clang, arm-none-eabi-as, arm-none-eabi-ld, arm-none-eabi-objcopy, arm-none-eabi-objdump, arm-none-eabi-nm
 
@@ -19,6 +19,7 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 VMA_BASE = 0x60040000
 PAYLOAD_OFF = 0x106120
 PAYLOAD_MAX = 0x0EE0
+V4_CFG_REL_OFF = 0x30
 
 
 def encode_thumb_bl(src_vma: int, dst_vma: int) -> bytes:
@@ -44,12 +45,17 @@ def run(cmd):
 def main():
     parser = argparse.ArgumentParser(description="Compile C+ASM mod and patch v2.3-final.bin")
     parser.add_argument("input", help="Path to unmodified wxl0055 v2.3-final.bin")
-    parser.add_argument("output", nargs="?", default="v2.3-xbox-v4.5-mod.bin", help="Output .bin path")
+    parser.add_argument("output", nargs="?", default="v2.3-xbox-v4.6-mod.bin", help="Output .bin path")
     parser.add_argument("--keep-service-changed", action="store_true",
                         help="Keep GATT Service Changed indications (required for Tesla; default suppresses for Android TV 12)")
     parser.add_argument("--no-connect-only-adv", action="store_true",
                         help="Disable connect-only ADV/SCAN_RSP fix (reverts to stock blank reconnect advertising)")
+    parser.add_argument("--ble-poll-ms", type=int, choices=[1, 2, 4], default=2,
+                        help="BLE internal input polling interval in ms (1=1000Hz, 2=500Hz default, 4=250Hz stock)")
+    parser.add_argument("--mode2-rumble", type=int, default=55,
+                        help="Physical rumble strength %% in LED Mode 2 (default: 55, range: 0..100)")
     args = parser.parse_args()
+    assert 0 <= args.mode2_rumble <= 100, "--mode2-rumble must be between 0 and 100"
 
     c_src = os.path.join(SCRIPT_DIR, "stadia_v4_mod.c")
     s_src = os.path.join(SCRIPT_DIR, "stadia_v4_stubs.s")
@@ -63,7 +69,7 @@ def main():
 
         run([
             "clang", "--target=thumbv7em-none-eabi", "-mcpu=cortex-m7", "-mthumb",
-            "-mfloat-abi=soft", "-Os", "-Wall", "-Wextra", "-Werror",
+            "-mfloat-abi=soft", "-Oz", "-Wall", "-Wextra", "-Werror",
             "-ffreestanding", "-fno-builtin", "-fno-stack-protector", "-fno-exceptions",
             "-ffunction-sections", "-fdata-sections", "-c", c_src, "-o", c_obj,
         ])
@@ -72,7 +78,9 @@ def main():
             "arm-none-eabi-ld", "-T", ld_scr, "--gc-sections",
             "-u", "ble_send_input_v4", "-u", "usb_send_input_v4",
             "-u", "led_set_solid_v4", "-u", "battery_poll_v4",
-            "--no-warn-rwx-segments", "-o", elf, s_obj, c_obj,
+            "-u", "haptic_set_duty_v4", "-u", "get_random_ble_mac_v4",
+            "-u", "v4_cfg",
+            "--no-warn-rwx-segments", "--no-warn-execstack", "-o", elf, s_obj, c_obj,
         ])
 
         nm_out = run(["arm-none-eabi-nm", "-n", elf])
@@ -86,8 +94,13 @@ def main():
 
         run(["arm-none-eabi-objcopy", "-O", "binary", elf, raw_bin])
         with open(raw_bin, "rb") as f:
-            payload = f.read()
-        assert len(payload) <= PAYLOAD_MAX, f"Payload too large: {len(payload)}"
+            payload = bytearray(f.read())
+        assert len(payload) <= PAYLOAD_MAX, f"Payload too large: {len(payload)} > {PAYLOAD_MAX}"
+
+        cfg_rel = syms["v4_cfg"] - (VMA_BASE + PAYLOAD_OFF)
+        assert cfg_rel == V4_CFG_REL_OFF, f"Unexpected v4_cfg offset: {cfg_rel:#x}"
+        assert payload[cfg_rel:cfg_rel + 4] == b"V4CF", "Missing V4CF magic in payload"
+        payload[cfg_rel + 4] = args.mode2_rumble
 
         dis_elf = run(["arm-none-eabi-objdump", "-d", elf])
         for bad in ["vldr", "vstr", "vmov", "vmul", "vadd", "vsub", "vdiv", "vcvt", "vpush", "vpop"]:
@@ -100,7 +113,7 @@ def main():
 
     def patch(off: int, expected: bytes, new: bytes, desc: str):
         actual = bytes(fw[off:off + len(expected)])
-        assert actual == expected, f"Mismatch at 0x{off:06x} ({desc})"
+        assert actual == expected, f"Mismatch at 0x{off:06x} ({desc}): got {actual.hex()}"
         fw[off:off + len(new)] = new
 
     fw[PAYLOAD_OFF:PAYLOAD_OFF + len(payload)] = payload
@@ -109,6 +122,10 @@ def main():
     patch(0x00c480, struct.pack("<I", 0x60142281), struct.pack("<I", syms["usb_send_input_v4"] | 1), "USB input")
     patch(0x097c94, bytes.fromhex("01f061f8"), encode_thumb_bl(0x600d7c94, syms["led_set_solid_v4"]), "Off-state Charging LED tint")
     patch(0x01acfa, bytes.fromhex("25f069f9"), encode_thumb_bl(0x6005acfa, syms["battery_poll_v4"]), "Battery poll Charging LED refresh")
+    patch(0x025954, bytes.fromhex("71f0d0f9"), encode_thumb_bl(0x60065954, syms["haptic_set_duty_v4"]), "Left haptic Mode-2 scaling")
+    patch(0x025966, bytes.fromhex("71f0c7f9"), encode_thumb_bl(0x60065966, syms["haptic_set_duty_v4"]), "Right haptic Mode-2 scaling")
+    patch(0x01a758, bytes.fromhex("0bf014fa"), encode_thumb_bl(0x6005a758, syms["get_random_ble_mac_v4"]), "BLE MAC Profile hook 1")
+    patch(0x03188a, bytes.fromhex("f4f77bf9"), encode_thumb_bl(0x6007188a, syms["get_random_ble_mac_v4"]), "BLE MAC Profile hook 2")
     patch(0x0294e8, bytes.fromhex("23f04003"), bytes.fromhex("23f00803"), "ADV_IND 0x1812 + Flags")
     patch(0x029468, bytes.fromhex("23f00203"), encode_thumb_bl(0x60069468, syms["scan_rsp_mask_fix"]), "SCAN_RSP mask")
     patch(0x040f10, bytes.fromhex("fff7a6ff"), encode_thumb_bl(0x60080f10, syms["scan_rsp_patch"]), "SCAN_RSP name")
@@ -125,6 +142,7 @@ def main():
     patch(0x0c3fe8, struct.pack("<I", 10000), struct.pack("<I", 2500), "TrRestDzMilli 2.5%")
     patch(0x0c4008, struct.pack("<I", 5000), struct.pack("<I", 2000), "TrPullDzMilli 2.0%")
     patch(0x0c4048, struct.pack("<I", 10000), struct.pack("<I", 4000), "TrRestDzAdjMl 4.0%")
+    patch(0x0c40e8, struct.pack("<I", 4), struct.pack("<I", args.ble_poll_ms), f"HidPollMs {args.ble_poll_ms}ms")
     patch(0x0c41a8, struct.pack("<I", 0), struct.pack("<I", 1), "SupportNoBat")
     patch(0x0c3f88, struct.pack("<I", 1), struct.pack("<I", 0), "BugReportCombo")
 
@@ -142,7 +160,9 @@ def main():
 
     with open(args.output, "wb") as f:
         f.write(fw)
-    print(f"Built {args.output} ({len(fw)} bytes, payload {len(payload)} bytes)")
+    print(f"Built {args.output} ({len(fw)} bytes, payload {len(payload)}/{PAYLOAD_MAX} bytes)")
+    print(f"  mode2_rumble_pct        : {args.mode2_rumble}%")
+    print(f"  ble_poll_ms             : {args.ble_poll_ms} ms ({1000 // args.ble_poll_ms} Hz)")
     print(f"  connect_only_adv        : {not args.no_connect_only_adv}")
     print(f"  suppress_service_changed: {not args.keep_service_changed}")
     print(f"SHA-256: {hashlib.sha256(fw).hexdigest()}")

@@ -1,11 +1,21 @@
 #include <stdint.h>
 
 /* Verified stock + v2.3-final firmware addresses (Thumb bit 0 = 1 for functions) */
-#define FW_GET_MS_ADDR          0x600d3619u
-#define FW_LED_SET_SOLID_ADDR   0x600d8d5bu
+#define FW_SET_BOOT_REASON_ADDR 0x60059eb9u
+#define FW_DO_REBOOT_ADDR       0x60060369u
+#define FW_GET_BLE_MAC_ADDR     0x60065b85u
+#define FW_KVS_GET_STR_ADDR     0x60065eb9u
+#define FW_KVS_SET_STR_ADDR     0x6006615du
 #define FW_BATT_UPDATE_ADDR     0x6007ffd1u
+#define FW_GET_MS_ADDR          0x600d3619u
+#define FW_HAPTIC_SET_DUTY_ADDR 0x600d6cf9u
+#define FW_LED_SET_SOLID_ADDR   0x600d8d5bu
+#define FW_DELAY_MS_ADDR        0x6013cef9u
 #define V23_USB_SEND_INPUT_ADDR 0x60142281u
 #define V23_BLE_SEND_INPUT_ADDR 0x601423b1u
+
+/* Unused writable persistent string KVS key (DcsTrack, kid=10, type=0, ro=0, persist=1) */
+#define KVS_KID_BT_PROFILE      10u
 
 #define LP5562_OBJ_ADDR         0x2000a7c4u
 #define HAPTICS_MOTORS_ADDR     0x2001a430u
@@ -15,10 +25,18 @@
 #define V4_BATT_CACHE_ADDR      0x2002a9f0u /* 16 bytes: 0x2002a9f0..0x2002a9ff */
 #define V4_MAGIC                0x56344d4fu /* "V4MO" */
 #define V4_BATT_MAGIC           0x42415454u /* "BATT" */
+#define V4_CFG_MAGIC            0x46433456u /* "V4CF" in little-endian bytes */
 
-typedef uint32_t (*fw_get_ms_fn)(void);
-typedef uint32_t (*fw_led_set_solid_fn)(void *lp5562, uint32_t r, uint32_t a, uint32_t b, uint32_t w);
+typedef uint32_t (*fw_set_boot_reason_fn)(uint32_t reason, uint32_t flags, uint32_t extra);
+typedef void     (*fw_do_reboot_fn)(void);
+typedef uint8_t *(*fw_get_ble_mac_fn)(uint8_t *out_mac);
+typedef uint32_t (*fw_kvs_get_str_fn)(uint32_t kid, char *out_buf, uint32_t buf_cap);
+typedef uint32_t (*fw_kvs_set_str_fn)(uint32_t kid, const char *str, uint32_t len);
 typedef void     (*fw_batt_update_fn)(void *batt_srv);
+typedef uint32_t (*fw_get_ms_fn)(void);
+typedef uint32_t (*fw_haptic_set_duty_fn)(void *motor, uint32_t duty);
+typedef uint32_t (*fw_led_set_solid_fn)(void *lp5562, uint32_t r, uint32_t a, uint32_t b, uint32_t w);
+typedef void     (*fw_delay_ms_fn)(uint32_t ms);
 typedef uint32_t (*v23_usb_send_fn)(void *handle, uint32_t ep, const uint8_t *data, uint32_t len);
 typedef uint32_t (*v23_ble_send_fn)(void *hid_srv, void *report_obj);
 
@@ -29,6 +47,56 @@ typedef struct {
     const uint8_t *buf;
     uint32_t len;
 } proxy_report_t;
+
+/* Configurable shortcut action IDs (stored in v4_cfg and patched offline by patch_v23.py / GUI) */
+enum {
+    ACT_NONE         = 0u, /* Disabled / No action */
+    ACT_XBOX_SHARE   = 1u, /* Pass through as Xbox Share (0x00B2) */
+    ACT_SNIPER       = 2u, /* Scale right-stick sensitivity while held */
+    ACT_CYCLE_LED    = 3u, /* Cycle 4 LED modes (0 -> 1 -> 2 -> 3) */
+    ACT_BATTERY      = 4u, /* Show live BQ2742x battery color for 2.5s */
+    ACT_BT_PROFILE   = 5u, /* Switch BLE Profile 1 -> 2 -> 3 (blinks 1x/2x/3x, saves & reboots) */
+    ACT_HAIR_TRIGGER = 6u, /* Toggle Hair-Triggers ON/OFF (LT/RT instant 100% pull) */
+    ACT_ABXY_SWAP    = 7u, /* Toggle Nintendo/Retro A<->B & X<->Y button swap ON/OFF */
+};
+
+/*
+ * 16-byte patchable configuration struct at fixed payload offset 0x30 (.rodata.v4_cfg).
+ * Marked volatile so clang -Os always loads fields from flash at runtime instead of constant-folding,
+ * allowing patch_v23.py and StadiaModFlasher.exe to customize shortcuts & rumble without a compiler.
+ */
+typedef struct {
+    uint32_t magic;            /* [0..3]  0x46433456 ("V4CF") */
+    uint8_t  mode2_rumble_pct; /* [4]     Physical rumble % in Mode 2 (default 55%; LED flash stays 100%) */
+    uint8_t  sniper_pct;       /* [5]     Right-stick sensitivity % while Sniper held (default 50%) */
+    uint8_t  hair_trig_thresh; /* [6]     Hair-trigger threshold 0..255 (default 36 = ~14%) */
+    uint8_t  default_led_mode; /* [7]     Boot LED mode 0..3 (default 0 = Standard White) */
+    uint8_t  slot_capture;     /* [8]     Capture button            (default: ACT_XBOX_SHARE = 1) */
+    uint8_t  slot_asst_tap;    /* [9]     Assistant short tap       (default: ACT_CYCLE_LED  = 3) */
+    uint8_t  slot_asst_hold;   /* [10]    Assistant hold            (default: ACT_SNIPER     = 2) */
+    uint8_t  slot_cap_asst;    /* [11]    Capture + Assistant       (default: ACT_BATTERY    = 4) */
+    uint8_t  slot_asst_opt;    /* [12]    Assistant + ··· (Options) (default: ACT_NONE       = 0) */
+    uint8_t  slot_cap_menu;    /* [13]    Capture + ≡ (Menu)        (default: ACT_NONE       = 0) */
+    uint8_t  reserved[2];      /* [14..15] Reserved (0, 0) */
+} v4_config_t;
+
+_Static_assert(sizeof(v4_config_t) == 16, "v4_config_t must be 16 bytes");
+
+__attribute__((section(".rodata.v4_cfg"), used))
+const volatile v4_config_t v4_cfg = {
+    V4_CFG_MAGIC,
+    55u,              /* mode2_rumble_pct: gentler 55% vibration in Mode 2 (Dark-Room Red/Orange) */
+    50u,              /* sniper_pct: 50% right-stick precision */
+    36u,              /* hair_trig_thresh: ~14% pull triggers 100% when toggled ON */
+    0u,               /* default_led_mode: Mode 0 (Standard White) */
+    ACT_XBOX_SHARE,   /* slot_capture:   Capture -> Xbox Share */
+    ACT_CYCLE_LED,    /* slot_asst_tap:  Assistant short tap -> Cycle LED mode */
+    ACT_SNIPER,       /* slot_asst_hold: Assistant hold -> Sniper 50% */
+    ACT_BATTERY,      /* slot_cap_asst:  Capture + Assistant -> 2.5s Battery Color */
+    ACT_NONE,         /* slot_asst_opt:  Assistant + ··· -> Disabled unless customized */
+    ACT_NONE,         /* slot_cap_menu:  Capture + ≡ -> Disabled unless customized */
+    { 0u, 0u },
+};
 
 /* 48-byte state block at 0x2002a9c0..0x2002a9ef */
 typedef struct {
@@ -48,9 +116,20 @@ typedef struct {
     uint8_t  env_a;
     uint8_t  asst_prev;
     uint8_t  asst_moved;
-    uint8_t  combo_prev;
-    uint8_t  pad[10];
+    uint8_t  combo_ca_prev;    /* Capture + Assistant */
+    uint8_t  combo_ao_prev;    /* Assistant + ··· (Options) */
+    uint8_t  combo_cm_prev;    /* Capture + ≡ (Menu) */
+    uint8_t  cap_prev;
+    uint8_t  cap_moved;
+    uint8_t  hair_trig_on;
+    uint8_t  abxy_swap_on;
+    uint8_t  blink_total;      /* 0 = solid mode feedback, 1..3 = multi-blink feedback */
+    uint8_t  blink_r;
+    uint8_t  blink_a;
+    uint8_t  blink_w;
 } v4_state_t;
+
+_Static_assert(sizeof(v4_state_t) == 48, "v4_state_t must be 48 bytes");
 
 /* 16-byte battery cache at 0x2002a9f0..0x2002a9ff (populated by battery_poll_v4 at boot & every poll) */
 typedef struct {
@@ -65,8 +144,65 @@ static inline uint32_t fw_get_ms(void) {
     return ((fw_get_ms_fn)FW_GET_MS_ADDR)();
 }
 
+static inline void fw_delay_ms(uint32_t ms) {
+    ((fw_delay_ms_fn)FW_DELAY_MS_ADDR)(ms);
+}
+
 static inline void fw_led_set_solid(uint8_t r, uint8_t a, uint8_t w) {
     ((fw_led_set_solid_fn)FW_LED_SET_SOLID_ADDR)((void *)LP5562_OBJ_ADDR, r, a, 0u, w);
+}
+
+/* Read persisted BLE profile index (0, 1, or 2) from KVS kid=10 ("V4P0".."V4P2"); defaults to 0 */
+static uint32_t v4_get_bt_profile(void) {
+    char buf[8];
+    for (uint32_t i = 0u; i < sizeof(buf); i++) {
+        buf[i] = '\0';
+    }
+    if (((fw_kvs_get_str_fn)FW_KVS_GET_STR_ADDR)(KVS_KID_BT_PROFILE, buf, sizeof(buf)) == 0u &&
+        buf[0] == 'V' && buf[1] == '4' && buf[2] == 'P') {
+        uint32_t slot = (uint32_t)(uint8_t)(buf[3] - '0');
+        if (slot <= 2u) {
+            return slot;
+        }
+    }
+    return 0u;
+}
+
+/*
+ * Switch to next Bluetooth device profile (Profile 1 -> 2 -> 3 -> 1), persist in KVS flash,
+ * blink LED ring (1x White = Profile 1, 2x Orange = Profile 2, 3x Red = Profile 3),
+ * and reboot directly back into active wireless mode (reason=7 wakes immediately on battery).
+ */
+static void v4_switch_bt_profile(void) {
+    uint32_t next = (v4_get_bt_profile() + 1u) % 3u;
+    char tag[5];
+    tag[0] = 'V';
+    tag[1] = '4';
+    tag[2] = 'P';
+    tag[3] = (char)('0' + next);
+    tag[4] = '\0';
+    ((fw_kvs_set_str_fn)FW_KVS_SET_STR_ADDR)(KVS_KID_BT_PROFILE, tag, 4u);
+
+    uint8_t br = 0u, ba = 0u, bw = 0u;
+    if (next == 0u) {
+        bw = 220u;                /* Profile 1: 1x Crisp White */
+    } else if (next == 1u) {
+        br = 45u; ba = 255u;      /* Profile 2: 2x Vivid Orange */
+    } else {
+        br = 255u;                /* Profile 3: 3x Vivid Red */
+    }
+
+    fw_led_set_solid(0u, 0u, 0u);
+    fw_delay_ms(90u);
+    for (uint32_t i = 0u; i <= next; i++) {
+        fw_led_set_solid(br, ba, bw);
+        fw_delay_ms(160u);
+        fw_led_set_solid(0u, 0u, 0u);
+        fw_delay_ms(130u);
+    }
+
+    ((fw_set_boot_reason_fn)FW_SET_BOOT_REASON_ADDR)(7u, 0u, 0u);
+    ((fw_do_reboot_fn)FW_DO_REBOOT_ADDR)();
 }
 
 /*
@@ -143,6 +279,7 @@ static v4_state_t *get_state(uint32_t now) {
         st->magic = V4_MAGIC;
         st->connect_ms = now;
         st->last_input_ms = now;
+        st->led_mode = v4_cfg.default_led_mode & 3u;
         st->last_r = 0xffu;
         st->last_a = 0xffu;
         st->last_w = 0xffu;
@@ -150,11 +287,81 @@ static v4_state_t *get_state(uint32_t now) {
     return st;
 }
 
+static void v4_start_blinks(v4_state_t *st, uint32_t now, uint8_t count, uint8_t r, uint8_t a, uint8_t w) {
+    st->blink_total = count;
+    st->blink_r = r;
+    st->blink_a = a;
+    st->blink_w = w;
+    st->batt_until_ms = 0u;
+    st->feedback_until_ms = now + 80u + ((uint32_t)count * 240u);
+    if (st->feedback_until_ms == 0u) {
+        st->feedback_until_ms = 1u;
+    }
+    st->led_initialized = 0u;
+}
+
+/* Execute a one-shot action triggered by a button tap, hold threshold, or 2-button combo */
+static uint8_t v4_trigger_action(v4_state_t *st, uint32_t now, uint8_t act) {
+    switch (act) {
+        case ACT_CYCLE_LED:
+            st->led_mode = (uint8_t)((st->led_mode + 1u) & 3u);
+            st->blink_total = 0u;
+            st->feedback_until_ms = now + 260u;
+            if (st->feedback_until_ms == 0u) {
+                st->feedback_until_ms = 1u;
+            }
+            st->batt_until_ms = 0u;
+            st->led_initialized = 0u;
+            return 1u;
+
+        case ACT_BATTERY:
+            st->batt_until_ms = now + 2500u;
+            if (st->batt_until_ms == 0u) {
+                st->batt_until_ms = 1u;
+            }
+            st->feedback_until_ms = 0u;
+            return 1u;
+
+        case ACT_BT_PROFILE:
+            v4_switch_bt_profile();
+            return 1u;
+
+        case ACT_HAIR_TRIGGER:
+            st->hair_trig_on = st->hair_trig_on ? 0u : 1u;
+            if (st->hair_trig_on) {
+                v4_start_blinks(st, now, 2u, 0u, 240u, 0u);   /* ON:  2x Bright Amber */
+            } else {
+                v4_start_blinks(st, now, 1u, 0u, 0u, 110u);   /* OFF: 1x Soft White */
+            }
+            return 1u;
+
+        case ACT_ABXY_SWAP:
+            st->abxy_swap_on = st->abxy_swap_on ? 0u : 1u;
+            if (st->abxy_swap_on) {
+                v4_start_blinks(st, now, 2u, 220u, 140u, 0u); /* ON:  2x Red-Amber */
+            } else {
+                v4_start_blinks(st, now, 1u, 0u, 0u, 110u);   /* OFF: 1x Soft White */
+            }
+            return 1u;
+
+        default:
+            return 0u;
+    }
+}
+
+static void v4_apply_sniper(uint8_t rep[10]) {
+    int32_t dx = (int32_t)rep[6] - 128;
+    int32_t dy = (int32_t)rep[7] - 128;
+    int32_t pct = (int32_t)v4_cfg.sniper_pct;
+    rep[6] = (uint8_t)(128 + ((dx * pct) / 100));
+    rep[7] = (uint8_t)(128 + ((dy * pct) / 100));
+}
+
 /*
- * Runs on every input report inside FreeRTOS input_task (safe for mutex-locked I2C):
- *  1) Capture + Assistant combo = Show live battery level color for 2.5s (without triggering Share or LED mode cycle)
- *  2) Assistant Hold = Sniper Mode (50% right-stick precision); Short Tap (<280ms) = Cycle LED mode
- *  3) Smooth 25Hz Rumble + Trigger Reactive LP5562 LED ring (reads live motors from 0x2001a430)
+ * Runs on every input report inside FreeRTOS input_task (safe for mutex-locked I2C & KVS):
+ *  - Evaluates the 6 configurable shortcut slots (defaulting to familiar v4.5 shortcuts when untouched)
+ *  - Applies Sniper stick scaling, optional Hair-Triggers, and optional Nintendo/Retro ABXY swap
+ *  - Drives the 25Hz Rumble + Trigger Reactive LP5562 LED ring (with 100% LED sensitivity in Mode 2)
  */
 static void v4_on_input_tick(uint8_t rep[10]) {
     uint32_t now = fw_get_ms();
@@ -166,74 +373,164 @@ static void v4_on_input_tick(uint8_t rep[10]) {
         st->led_initialized = 0u;
         st->asst_prev = 0u;
         st->asst_moved = 0u;
-        st->combo_prev = 0u;
+        st->cap_prev = 0u;
+        st->cap_moved = 0u;
+        st->combo_ca_prev = 0u;
+        st->combo_ao_prev = 0u;
+        st->combo_cm_prev = 0u;
         st->batt_until_ms = 0u;
     }
     st->last_input_ms = now;
 
-    /* 1. Capture (bit 0) + Assistant (bit 1) = Live Battery Color Check (2.5s) */
-    uint8_t cap   = (rep[2] & 0x01u) ? 1u : 0u;
-    uint8_t asst  = (rep[2] & 0x02u) ? 1u : 0u;
-    uint8_t combo = (cap && asst) ? 1u : 0u;
-    uint8_t force_led = 0u;
+    /* Read physical button states before we clear/remap Capture (bit 0) */
+    uint8_t cap  = (rep[2] & 0x01u) ? 1u : 0u;
+    uint8_t asst = (rep[2] & 0x02u) ? 1u : 0u;
+    uint8_t menu = (rep[2] & 0x20u) ? 1u : 0u; /* ≡ Menu */
+    uint8_t opt  = (rep[2] & 0x40u) ? 1u : 0u; /* ··· View/Options */
 
-    if (combo) {
-        /* Suppress Xbox Share while combo is held and prevent Assistant release from cycling LED modes */
-        rep[2] &= (uint8_t)~0x01u;
+    /* Load configured slot actions from flash config struct */
+    uint8_t act_cap       = v4_cfg.slot_capture;
+    uint8_t act_asst_tap  = v4_cfg.slot_asst_tap;
+    uint8_t act_asst_hold = v4_cfg.slot_asst_hold;
+    uint8_t act_cap_asst  = v4_cfg.slot_cap_asst;
+    uint8_t act_asst_opt  = v4_cfg.slot_asst_opt;
+    uint8_t act_cap_menu  = v4_cfg.slot_cap_menu;
+
+    /* Clear Xbox Share bit by default; re-asserted below only when an active slot maps to ACT_XBOX_SHARE */
+    rep[2] &= (uint8_t)~0x01u;
+
+    uint8_t force_led = 0u;
+    uint8_t sniper_active = 0u;
+
+    /* 1. Evaluate enabled 2-button combos (disabled combos never intercept Options/Menu!) */
+    uint8_t combo_ca = (act_cap_asst != ACT_NONE && cap && asst) ? 1u : 0u;
+    uint8_t combo_ao = (act_asst_opt != ACT_NONE && asst && opt) ? 1u : 0u;
+    uint8_t combo_cm = (act_cap_menu != ACT_NONE && cap && menu) ? 1u : 0u;
+
+    if (combo_ca) {
         st->asst_moved = 1u;
-        if (!st->combo_prev) {
-            st->batt_until_ms = now + 2500u;
-            if (st->batt_until_ms == 0u) {
-                st->batt_until_ms = 1u;
-            }
-            force_led = 1u;
+        st->cap_moved = 1u;
+        if (act_cap_asst == ACT_SNIPER) {
+            sniper_active = 1u;
+        } else if (act_cap_asst == ACT_XBOX_SHARE) {
+            rep[2] |= 0x01u;
+        } else if (!st->combo_ca_prev) {
+            force_led |= v4_trigger_action(st, now, act_cap_asst);
         }
     }
-    st->combo_prev = combo;
+    st->combo_ca_prev = combo_ca;
 
-    /* 2. Assistant button (rep[2] bit 1): Hold = Sniper Mode, Short Tap = Cycle LED Mode */
+    if (combo_ao) {
+        rep[2] &= (uint8_t)~0x40u; /* Suppress ··· Options pass-through while combo held */
+        st->asst_moved = 1u;
+        if (act_asst_opt == ACT_SNIPER) {
+            sniper_active = 1u;
+        } else if (act_asst_opt == ACT_XBOX_SHARE) {
+            rep[2] |= 0x01u;
+        } else if (!st->combo_ao_prev) {
+            force_led |= v4_trigger_action(st, now, act_asst_opt);
+        }
+    }
+    st->combo_ao_prev = combo_ao;
+
+    if (combo_cm) {
+        rep[2] &= (uint8_t)~0x20u; /* Suppress ≡ Menu pass-through while combo held */
+        st->cap_moved = 1u;
+        if (act_cap_menu == ACT_SNIPER) {
+            sniper_active = 1u;
+        } else if (act_cap_menu == ACT_XBOX_SHARE) {
+            rep[2] |= 0x01u;
+        } else if (!st->combo_cm_prev) {
+            force_led |= v4_trigger_action(st, now, act_cap_menu);
+        }
+    }
+    st->combo_cm_prev = combo_cm;
+
+    uint8_t any_cap_combo  = (combo_ca || combo_cm) ? 1u : 0u;
+    uint8_t any_asst_combo = (combo_ca || combo_ao) ? 1u : 0u;
+
+    /* 2. Capture button single/hold slot */
+    if (cap && !st->cap_prev) {
+        st->cap_moved = any_cap_combo;
+    }
+    if (cap && !any_cap_combo) {
+        if (act_cap == ACT_XBOX_SHARE) {
+            rep[2] |= 0x01u;
+        } else if (act_cap == ACT_SNIPER) {
+            sniper_active = 1u;
+        }
+    } else if (!cap && st->cap_prev) {
+        if (!st->cap_moved && act_cap != ACT_XBOX_SHARE && act_cap != ACT_SNIPER) {
+            force_led |= v4_trigger_action(st, now, act_cap);
+        }
+    }
+    st->cap_prev = cap;
+
+    /* 3. Assistant button tap (<280ms) & hold slot */
     if (asst && !st->asst_prev) {
         st->asst_down_ms = now;
-        st->asst_moved = combo ? 1u : 0u;
+        st->asst_moved = any_asst_combo;
     }
-
-    if (asst && !combo) {
-        int32_t dx = (int32_t)rep[6] - 128;
-        int32_t dy = (int32_t)rep[7] - 128;
-        if (dx < -28 || dx > 28 || dy < -28 || dy > 28) {
+    if (asst && !any_asst_combo) {
+        if (act_asst_hold == ACT_SNIPER) {
+            int32_t dx = (int32_t)rep[6] - 128;
+            int32_t dy = (int32_t)rep[7] - 128;
+            if (dx < -28 || dx > 28 || dy < -28 || dy > 28) {
+                st->asst_moved = 1u;
+            }
+            sniper_active = 1u;
+        } else if (act_asst_hold == ACT_XBOX_SHARE) {
+            if (act_asst_tap == ACT_NONE || (now - st->asst_down_ms) >= 280u) {
+                rep[2] |= 0x01u;
+                st->asst_moved = 1u;
+            }
+        } else if (act_asst_hold != ACT_NONE && !st->asst_moved && (now - st->asst_down_ms) >= 450u) {
             st->asst_moved = 1u;
+            force_led |= v4_trigger_action(st, now, act_asst_hold);
         }
-        /* Halve right-stick sensitivity cleanly around center 128 */
-        rep[6] = (uint8_t)(128 + (dx / 2));
-        rep[7] = (uint8_t)(128 + (dy / 2));
     } else if (!asst && st->asst_prev) {
         uint32_t held_ms = now - st->asst_down_ms;
         if (held_ms < 280u && !st->asst_moved) {
-            st->led_mode = (uint8_t)((st->led_mode + 1u) & 3u);
-            st->feedback_until_ms = now + 260u;
-            if (st->feedback_until_ms == 0u) {
-                st->feedback_until_ms = 1u;
+            if (act_asst_tap != ACT_XBOX_SHARE && act_asst_tap != ACT_SNIPER) {
+                force_led |= v4_trigger_action(st, now, act_asst_tap);
             }
-            st->batt_until_ms = 0u;
-            st->led_initialized = 0u;
-            force_led = 1u;
         }
     }
     st->asst_prev = asst;
 
-    /* 3. Rate-limited 25Hz (40ms) LP5562 LED update */
+    /* 4. Apply input modifiers (Sniper right-stick scaling, Hair-Triggers, Retro ABXY swap) */
+    if (sniper_active) {
+        v4_apply_sniper(rep);
+    }
+    if (st->hair_trig_on) {
+        uint8_t thr = v4_cfg.hair_trig_thresh;
+        if (rep[8] >= thr) rep[8] = 255u;
+        if (rep[9] >= thr) rep[9] = 255u;
+    }
+    if (st->abxy_swap_on) {
+        /* Swap A (bit 6) <-> B (bit 5) and X (bit 4) <-> Y (bit 3) in rep[3] */
+        uint8_t b3 = rep[3];
+        uint8_t swapped = (uint8_t)(b3 & ~0x78u);
+        if (b3 & 0x40u) swapped |= 0x20u;
+        if (b3 & 0x20u) swapped |= 0x40u;
+        if (b3 & 0x10u) swapped |= 0x08u;
+        if (b3 & 0x08u) swapped |= 0x10u;
+        rep[3] = swapped;
+    }
+
+    /* 5. Rate-limited 25Hz (40ms) LP5562 LED update */
     if (!force_led && (now - st->last_led_ms) < 40u) {
         return;
     }
     st->last_led_ms = now;
 
-    /* Live motor values written by 0x60058aa8 (covers BOTH BLE and USB rumble!) */
+    /* Live unscaled motor values at 0x2001a430 (Mode 2 keeps 100% LED flash even at reduced vibration!) */
     const volatile uint16_t *live_motors = (const volatile uint16_t *)HAPTICS_MOTORS_ADDR;
     uint32_t m_left  = (uint32_t)(live_motors[0] >> 8);  /* 0..255 heavy motor */
     uint32_t m_right = (uint32_t)(live_motors[1] >> 8);  /* 0..255 crisp motor */
 
-    /* Wait 700ms after connect before taking over idle LED (unless rumble, battery check, or mode switch occurs) */
-    if (!force_led && !st->led_initialized && st->batt_until_ms == 0u &&
+    /* Wait 700ms after connect before taking over idle LED (unless rumble, battery check, or action occurs) */
+    if (!force_led && !st->led_initialized && st->batt_until_ms == 0u && st->feedback_until_ms == 0u &&
         m_left == 0u && m_right == 0u && (now - st->connect_ms) < 700u) {
         return;
     }
@@ -265,7 +562,7 @@ static void v4_on_input_tick(uint8_t rep[10]) {
     }
 
     uint8_t out_r = 0u, out_a = 0u, out_w = 0u;
-    uint8_t sniper_vis = (asst && !combo && (now - st->asst_down_ms) >= 160u) ? 1u : 0u;
+    uint8_t sniper_vis = (sniper_active && (!asst || (now - st->asst_down_ms) >= 160u)) ? 1u : 0u;
     uint8_t batt_vis = (st->batt_until_ms != 0u && (int32_t)(now - st->batt_until_ms) < 0) ? 1u : 0u;
     if (!batt_vis) {
         st->batt_until_ms = 0u;
@@ -291,15 +588,27 @@ static void v4_on_input_tick(uint8_t rep[10]) {
             }
         }
     } else if (st->feedback_until_ms != 0u && (int32_t)(now - st->feedback_until_ms) < 0) {
-        /* Brief 260ms mode-switch visual confirmation */
-        switch (st->led_mode) {
-            case 0u: out_r = 0u;   out_a = 0u;   out_w = 180u; break; /* Standard White: Clean White */
-            case 1u: out_r = 210u; out_a = 210u; out_w = 0u;   break; /* Rumble+Trigger: Red+Amber */
-            case 2u: out_r = 220u; out_a = 0u;   out_w = 0u;   break; /* Rumble-Only: Pure Red */
-            default: out_r = 0u;   out_a = 64u;  out_w = 0u;   break; /* Stealth Off: Brief dim Amber */
+        if (st->blink_total != 0u) {
+            /* Multi-blink toggle confirmation (80ms dark lead-in, then N x [140ms ON + 100ms OFF]) */
+            uint32_t rem = st->feedback_until_ms - now;
+            uint32_t body = (uint32_t)st->blink_total * 240u;
+            if (rem <= body && (rem % 240u) >= 100u) {
+                out_r = st->blink_r;
+                out_a = st->blink_a;
+                out_w = st->blink_w;
+            }
+        } else {
+            /* Brief 260ms LED-mode switch visual confirmation */
+            switch (st->led_mode) {
+                case 0u: out_r = 0u;   out_a = 0u;   out_w = 180u; break; /* Standard White: Clean White */
+                case 1u: out_r = 210u; out_a = 210u; out_w = 0u;   break; /* Rumble+Trigger: Red+Amber */
+                case 2u: out_r = 220u; out_a = 0u;   out_w = 0u;   break; /* Rumble-Only: Pure Red */
+                default: out_r = 0u;   out_a = 64u;  out_w = 0u;   break; /* Stealth Off: Brief dim Amber */
+            }
         }
     } else {
         st->feedback_until_ms = 0u;
+        st->blink_total = 0u;
         switch (st->led_mode) {
             case 0u:
                 /* Mode 0 (Default on power-on): Matches Google's normal steady white (W=100) */
@@ -326,7 +635,7 @@ static void v4_on_input_tick(uint8_t rep[10]) {
                 break;
             }
             case 2u:
-                /* Mode 2: Rumble-Only (Dark room: OFF when idle, flashes Red/Amber on rumble) */
+                /* Mode 2: Rumble-Only (Dark room: OFF when idle, flashes Red/Amber on rumble, reduced physical vibration) */
                 out_r = st->env_r;
                 out_a = st->env_a;
                 out_w = sniper_vis ? 48u : 0u;
@@ -347,6 +656,38 @@ static void v4_on_input_tick(uint8_t rep[10]) {
         st->last_w = out_w;
         st->led_initialized = 1u;
     }
+}
+
+/*
+ * Hook at 0x60065954 (Left motor) & 0x60065966 (Right motor), replacing bl 0x600d6cf8:
+ * Reduces physical vibration in Mode 2 (Dark-Room Red/Orange Rumble-Only) to v4_cfg.mode2_rumble_pct
+ * (default 55%) while keeping 0x2001a430 unscaled so LED rumble reactivity stays at 100%!
+ */
+uint32_t haptic_set_duty_v4(void *motor, uint32_t duty) {
+    const volatile v4_state_t *st = (const volatile v4_state_t *)V4_STATE_ADDR;
+    if (duty != 0u && st->magic == V4_MAGIC && st->led_mode == 2u) {
+        uint32_t pct = v4_cfg.mode2_rumble_pct;
+        if (pct < 100u) {
+            duty = (duty * pct) / 100u;
+        }
+    }
+    return ((fw_haptic_set_duty_fn)FW_HAPTIC_SET_DUTY_ADDR)(motor, duty);
+}
+
+/*
+ * Hook at 0x6005a758 & 0x6007188a, replacing bl 0x60065b84 (GetRandomBleMac):
+ * Offsets LSB of the controller's Random Static BLE MAC for Profile 2 (slot=1) and Profile 3 (slot=2),
+ * leaving Profile 1 (slot=0, default) 100% untouched so existing pairings keep working seamlessly.
+ */
+uint8_t *get_random_ble_mac_v4(uint8_t *out_mac) {
+    uint8_t *ret = ((fw_get_ble_mac_fn)FW_GET_BLE_MAC_ADDR)(out_mac);
+    if (out_mac) {
+        uint32_t slot = v4_get_bt_profile();
+        if (slot != 0u) {
+            out_mac[0] ^= (uint8_t)slot;
+        }
+    }
+    return ret;
 }
 
 /* Hook at 0x600d7c94 (replacing bl 0x600d8d5a): tint stock Charging LED immediately by battery % */
