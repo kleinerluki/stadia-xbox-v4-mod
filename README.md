@@ -12,7 +12,7 @@ Unmodified `v2.3-final.bin` had several BLE compatibility issues on strict hosts
 - **Samsung Smart TVs (Tizen 8) & strict BLE hosts:** Stock `v2.3-final.bin` advertises itself as `"Xbox-XXXX"` and omits Microsoft's BLE Manufacturer Specific Data (`06 FF 06 00 03 00 80`), so strict hosts fail to recognize it cleanly as an Xbox Wireless Controller.
 - **Auto-Reconnect on Android 12 / Android TV (PR #1 by `@knives69`):** On every reconnect, the controller's BCM20719 stack sent a spurious GATT Service Changed indication (`0x2A05`), causing Android 12 / Android TV to wipe cached HID notification handles so buttons stopped working until re-paired.
 - **Auto-Reconnect on Tesla & Samsung Smart TVs (Issue #2 by `@audioslayer`):** When waking up in connect-only reconnect mode, the firmware started connectable advertising with **empty** `ADV_IND` / `SCAN_RSP` data, so hosts filtering by HID UUID / Appearance / Name never reconnected.
-- Once we had custom ARM Thumb-2 code running inside the controller, we also added tighter deadzones, **500 Hz / 1000 Hz Fast Bluetooth Input Polling**, a **3-Device Bluetooth Profile Switcher**, a 4-mode Rumble & Trigger-reactive LED ring (with customizable gentler vibration in Dark-Room Mode 2), live **Battery Color Readout & Off-State Charging Colors**, and a **Collapsible Shortcut Customizer**!
+- Once we had custom ARM Thumb-2 code running inside the controller, we also added tighter deadzones, **500 Hz / 1000 Hz Fast Bluetooth Input Polling**, **Bluetooth Quick-Pair / Device Switch**, a 4-mode Rumble & Trigger-reactive LED ring (with customizable gentler vibration in Dark-Room Mode 2), live **Battery Color Readout & Off-State Charging Colors**, and a **Collapsible Shortcut Customizer**!
 
 Built collaboratively by `kleinerluki`, community contributors (`@knives69`, `@audioslayer`), & Antigravity (AI coding assistant).
 
@@ -64,7 +64,7 @@ The Stadia controller's `TI LP5562` LED driver physically has **Red, Amber/Orang
 | **15–39 %** | **Orange / Amber** |
 | **0–14 %** | **Red** *(gently pulsing on combo check)* |
 
-### 4. Collapsible Shortcut Customizer & Unlockable Extras (`v4.6`)
+### 4. Collapsible Shortcut Customizer & Unlockable Extras (`v4.6.1`)
 If you leave the **Customize Shortcuts & Button Combos** section collapsed/untouched in `StadiaModFlasher.exe`, **only the familiar default shortcuts are active** (no hidden extra button combos can trigger by accident):
 - **Capture** → **Xbox Share** (`0x00B2`)
 - **Assistant (Short Tap < 280 ms)** → **Cycle the 4 LED modes**
@@ -73,11 +73,11 @@ If you leave the **Customize Shortcuts & Button Combos** section collapsed/untou
 - **Assistant + `···` (Options)** & **Capture + `≡` (Menu)** → **Disabled** by default (freely assignable!)
 
 Expand the Shortcut Customizer in `StadiaModFlasher.exe` (or pass `--slot-*` flags to `patch_v23.py`) to assign any of the 6 slots to any action — including **3 newly unlocked controller features**:
-1. **3-Device Bluetooth Profile Switcher (`bt_profile`):** Switch your controller between up to **3 paired Bluetooth devices** (e.g. **Profile 1 = Samsung TV**, **Profile 2 = PC**, **Profile 3 = Smartphone/Tesla**)! Each profile gets its own distinct Random Static BLE MAC stored in flash NVRAM (`Profile 1` keeps your existing pairing 100% intact). Triggering the shortcut blinks **1× White (Profile 1)**, **2× Orange (Profile 2)**, or **3× Red (Profile 3)** and reboots wirelessly straight into the selected profile!
+1. **Bluetooth Quick-Pair / Switch Device (`bt_pair`):** Immediately disconnects the active Bluetooth host, vibrates, and enters native orange-blinking Bluetooth Pairing Mode (same native state transition as holding `Stadia + Y`, keeping Broadcom's 8-device bond table and BLE 1.2 RPA Privacy 100% intact for Android/One UI, Samsung TVs, Windows, and Tesla!).
 2. **Hair-Triggers / Instant 100% LT & RT (`hair_trigger`):** Toggles competitive shooter hair-triggers ON (**2× Orange blink**) / OFF (**1× White blink**) — pulling `LT` or `RT` past ~14% immediately outputs `100%` full pull.
 3. **Nintendo / Retro `A↔B` & `X↔Y` Layout Swap (`abxy_swap`):** Toggles physical Nintendo button layout ON (**2× Red-Orange blink**) / OFF (**1× White blink**).
 
-> **Note on Xbox Cloud Gaming (Browser / Smart TV) & the Screenshot (`Capture`) Button:** Xbox Cloud Gaming disables Xbox OS Game DVR screenshots on server blades, and Smart TV browsers (W3C Gamepad API) ignore the BLE HID Consumer `0x00B2` Share report (even on an official Xbox Series controller). If you primarily play Cloud Gaming on a TV, you can use the Shortcut Customizer to repurpose the **`Capture`** button to e.g. **Bluetooth Profile Switch**, **Hair-Triggers**, or **Battery Check**!
+> **Note on Xbox Cloud Gaming (Browser / Smart TV) & the Screenshot (`Capture`) Button:** Xbox Cloud Gaming disables Xbox OS Game DVR screenshots on server blades, and Smart TV browsers (W3C Gamepad API) ignore the BLE HID Consumer `0x00B2` Share report (even on an official Xbox Series controller). If you primarily play Cloud Gaming on a TV, you can use the Shortcut Customizer to repurpose the **`Capture`** button to e.g. **Bluetooth Quick-Pair / Switch Device**, **Hair-Triggers**, or **Battery Check**!
 
 ---
 
@@ -99,18 +99,18 @@ Download **`StadiaModFlasher-Windows-x64.zip`** from the [Releases page](https:/
 
 ### Step 1 — Patch `v2.3-final.bin` Locally
 ```powershell
-# Default v4.6 (Android TV 12 / Samsung TV / Windows — 55% Mode-2 Rumble, 500 Hz BLE, familiar default shortcuts):
+# Default v4.6.1 (Android TV 12 / Samsung TV / Windows — 55% Mode-2 Rumble, 500 Hz BLE, familiar default shortcuts):
 python patch_v23.py path\to\v2.3-final.bin v2.3-xbox-v4.6-mod.bin
 
 # Tesla preset (Connect-Only ADV ON, keep GATT Service Changed enabled):
 python patch_v23.py path\to\v2.3-final.bin v2.3-xbox-v4.6-tesla-mod.bin --keep-service-changed
 
-# Example with custom shortcuts (e.g. Assistant + ··· switches Bluetooth Profile 1/2/3, Capture toggles Hair-Triggers):
-python patch_v23.py path\to\v2.3-final.bin v2.3-xbox-v4.6-custom.bin --slot-asst-opt bt_profile --slot-capture hair_trigger
+# Example with custom shortcuts (e.g. Assistant + ··· triggers Bluetooth Quick-Pair, Capture toggles Hair-Triggers):
+python patch_v23.py path\to\v2.3-final.bin v2.3-xbox-v4.6-custom.bin --slot-asst-opt bt_pair --slot-capture hair_trigger
 ```
 Verified output SHA-256 hashes (default settings):
-- **Default (`v4.6.0`):** `977386fe6d35eb4125dd0b81a2fabf513e5f7dbebc93fd4b368f5f1939f1f1af`
-- **Tesla (`--keep-service-changed`):** `8fe5a735637ee287db35a5492cd1b68388fc4c14437d57489d23ab5700ac7497`
+- **Default (`v4.6.1`):** `4eb5810669320b589eb8491ccee31c75dbe65b4638c020c990fbb2b022436643`
+- **Tesla (`--keep-service-changed`):** `afb3cba9eb488f21faff0b896a466703c4decb9f7f8f765edea17b3ed426f019`
 
 ### Step 2 — Enter SDP Mode
 1. **Unplug** the controller and make sure it is **powered off** *(hold the Stadia button for ~4 seconds if needed)*.
@@ -140,7 +140,7 @@ python3 src/build_v4.py path/to/v2.3-final.bin v2.3-xbox-v4.6-mod.bin
 python3 src/build_v4.py path/to/v2.3-final.bin v2.3-xbox-v4.6-tesla-mod.bin --keep-service-changed
 ```
 All C and Thumb-2 assembly sources are in [`src/`](src/):
-- `src/stadia_v4_mod.c` — LED engine, Mode-2 haptic scaling, 3-profile BLE MAC switcher, configurable 6-slot shortcut engine, BLE/USB input hooks
+- `src/stadia_v4_mod.c` — LED engine, Mode-2 haptic scaling, native BLE Quick-Pair trigger, configurable 6-slot shortcut engine, BLE/USB input hooks
 - `src/stadia_v4_stubs.s` — BLE `ADV_IND` / `SCAN_RSP` / Connect-Only ADV / DIS hooks & strings
 - `src/link.ld` — Linker script targeting free flash space at `0x60146120`
 

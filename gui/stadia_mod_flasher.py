@@ -38,7 +38,7 @@ else:
 import patch_v23  # noqa: E402
 import usb_flasher  # noqa: E402
 
-APP_VERSION = "v4.6.0"
+APP_VERSION = "v4.6.1"
 
 URLS = {
     "v23": "https://github.com/wxl0055/stadia-xbox-controller-firmware",
@@ -67,7 +67,7 @@ ACTION_LABELS: dict[str, dict[int, str]] = {
         2: "Sniper-Modus: 50 % rechter Stick (LED: Warmweiß gehalten)",
         3: "LED-Modus wechseln 0–3 (LED: Weiß / Rot+Orange / Rot / Aus)",
         4: "Akkustand 2,5 s anzeigen (LED: Weiß / Warmweiß / Orange / Rot)",
-        5: "Bluetooth-Profil 1/2/3 wechseln (LED: 1× Weiß / 2× Orange / 3× Rot + Neustart)",
+        5: "Bluetooth-Kopplung / Gerät wechseln (Trennt Host, vibriert & blinkt Orange)",
         6: "Hair-Trigger LT/RT Sofort-100 % An/Aus (LED: 2× Orange=An / 1× Weiß=Aus)",
         7: "Nintendo/Retro A↔B & X↔Y Tausch An/Aus (LED: 2× Rot-Orange=An / 1× Weiß=Aus)",
     },
@@ -77,7 +77,7 @@ ACTION_LABELS: dict[str, dict[int, str]] = {
         2: "Sniper Mode: 50% Right Stick (LED: Warm White while held)",
         3: "Cycle LED Mode 0–3 (LED: White / Red+Orange / Red / Off)",
         4: "Show Battery Level 2.5s (LED: White / Warm / Orange / Red)",
-        5: "Switch Bluetooth Profile 1/2/3 (LED: 1× White / 2× Orange / 3× Red + Reboot)",
+        5: "Bluetooth Quick-Pair / Switch Device (Disconnects, vibrates & blinks Orange)",
         6: "Hair-Triggers LT/RT Instant-100% On/Off (LED: 2× Orange=On / 1× White=Off)",
         7: "Nintendo/Retro A↔B & X↔Y Swap On/Off (LED: 2× Red-Orange=On / 1× White=Off)",
     },
@@ -105,7 +105,7 @@ SLOT_LABELS: dict[str, dict[str, str]] = {
 STRINGS = {
     "de": {
         "title": f"Stadia Xbox Mod Flasher {APP_VERSION}",
-        "subtitle": "Xbox BLE Auto-Reconnect • 3 BT-Profile • 500 Hz BLE • Akku-LED • Shortcut-Konfigurator",
+        "subtitle": "Xbox BLE Auto-Reconnect • 500 Hz BLE • Kino-Rumble • Akku-LED • Shortcut-Konfigurator",
         "card_device": "1. Controller-Status (USB Live-Erkennung)",
         "sdp_hint": "SDP-Modus: Ausstecken/Aus → ··· (Options) halten & USB-C einstecken → Sound abwarten → ··· + Assistant + A + Y drücken → Sound abwarten.",
         "link_v23": "v2.3-final.bin laden",
@@ -125,7 +125,7 @@ STRINGS = {
         "lbl_fl": "Flashloader (restricted_ivt_flashloader.bin):",
         "btn_browse": "Durchsuchen…",
         "fw_none": "Bitte v2.3-final.bin von wxl0055 auswählen",
-        "fw_v23_ok": "✓ Original v2.3-final.bin verifiziert — v4.6-Mod wird live angewendet",
+        "fw_v23_ok": "✓ Original v2.3-final.bin verifiziert — v4.6.1-Mod wird live angewendet",
         "fw_custom": "ℹ Benutzerdefinierte / bereits gepatchte .bin — wird direkt unverändert geflasht",
         "fw_html": "✗ Das ist eine GitHub-HTML-Webseite! Bitte auf GitHub den 'Download raw file'-Button (~1,03 MB) nutzen.",
         "fw_err": "✗ Datei konnte nicht gelesen werden",
@@ -172,7 +172,7 @@ STRINGS = {
     },
     "en": {
         "title": f"Stadia Xbox Mod Flasher {APP_VERSION}",
-        "subtitle": "Xbox BLE Auto-Reconnect • 3 BT Profiles • 500 Hz BLE • Battery LED • Shortcut Customizer",
+        "subtitle": "Xbox BLE Auto-Reconnect • 500 Hz BLE • Dark-Room Rumble • Battery LED • Shortcut Customizer",
         "card_device": "1. Controller Status (Live USB Detection)",
         "sdp_hint": "SDP Mode: Unplug/Power off → hold ··· (Options) while plugging USB-C → wait for sound → press ··· + Assistant + A + Y → wait for sound.",
         "link_v23": "Get v2.3-final.bin",

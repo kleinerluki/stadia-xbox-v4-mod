@@ -78,8 +78,7 @@ def main():
             "arm-none-eabi-ld", "-T", ld_scr, "--gc-sections",
             "-u", "ble_send_input_v4", "-u", "usb_send_input_v4",
             "-u", "led_set_solid_v4", "-u", "battery_poll_v4",
-            "-u", "haptic_set_duty_v4", "-u", "get_random_ble_mac_v4",
-            "-u", "v4_cfg",
+            "-u", "haptic_set_duty_v4", "-u", "v4_cfg",
             "--no-warn-rwx-segments", "--no-warn-execstack", "-o", elf, s_obj, c_obj,
         ])
 
@@ -124,8 +123,6 @@ def main():
     patch(0x01acfa, bytes.fromhex("25f069f9"), encode_thumb_bl(0x6005acfa, syms["battery_poll_v4"]), "Battery poll Charging LED refresh")
     patch(0x025954, bytes.fromhex("71f0d0f9"), encode_thumb_bl(0x60065954, syms["haptic_set_duty_v4"]), "Left haptic Mode-2 scaling")
     patch(0x025966, bytes.fromhex("71f0c7f9"), encode_thumb_bl(0x60065966, syms["haptic_set_duty_v4"]), "Right haptic Mode-2 scaling")
-    patch(0x01a758, bytes.fromhex("0bf014fa"), encode_thumb_bl(0x6005a758, syms["get_random_ble_mac_v4"]), "BLE MAC Profile hook 1")
-    patch(0x03188a, bytes.fromhex("f4f77bf9"), encode_thumb_bl(0x6007188a, syms["get_random_ble_mac_v4"]), "BLE MAC Profile hook 2")
     patch(0x0294e8, bytes.fromhex("23f04003"), bytes.fromhex("23f00803"), "ADV_IND 0x1812 + Flags")
     patch(0x029468, bytes.fromhex("23f00203"), encode_thumb_bl(0x60069468, syms["scan_rsp_mask_fix"]), "SCAN_RSP mask")
     patch(0x040f10, bytes.fromhex("fff7a6ff"), encode_thumb_bl(0x60080f10, syms["scan_rsp_patch"]), "SCAN_RSP name")

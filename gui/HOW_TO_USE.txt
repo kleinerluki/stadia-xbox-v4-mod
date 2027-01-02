@@ -1,5 +1,5 @@
 ====================================================================
-Stadia Xbox Mod Flasher v4.6 — Quick Start (Deutsch / English)
+Stadia Xbox Mod Flasher v4.6.1 — Quick Start (Deutsch / English)
 ====================================================================
 
 [DEUTSCH]
@@ -27,7 +27,7 @@ So geht's:
        (fuer Tesla: "GATT Service Changed unterdruecken" abwaehlen!)
      - Optional aufklappbar: "Shortcuts & Tastenbelegung anpassen"
        (Waehlst du nichts aus, bleiben nur die gewohnten Standard-Shortcuts aktiv.
-        Aufgeklappt kannst du z.B. Bluetooth-Profilwechsel fuer 3 Geraete,
+        Aufgeklappt kannst du z.B. Bluetooth-Kopplung / Geraet wechseln,
         Hair-Trigger oder Nintendo A<->B / X<->Y Tausch frei belegen!)
   4. Controller in den SDP-Modus bringen:
      - Controller ausstecken & ausschalten (Stadia-Taste ~4 Sek. halten).
@@ -73,7 +73,7 @@ Steps:
        (for Tesla: uncheck "Suppress GATT Service Changed"!)
      - Optional collapsible panel: "Customize Shortcuts & Button Combos"
        (Leave untouched for familiar default shortcuts, or expand to map
-        3-Device Bluetooth Profile Switching, Hair-Triggers, or Retro ABXY Swap!)
+        Bluetooth Quick-Pair / Switch Device, Hair-Triggers, or Retro ABXY Swap!)
   4. Put controller into SDP mode:
      - Unplug & power off (hold Stadia button ~4s if needed).
      - Hold ··· (Options) while plugging USB-C into PC -> wait for Windows sound.

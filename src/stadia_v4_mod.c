@@ -1,21 +1,13 @@
 #include <stdint.h>
 
 /* Verified stock + v2.3-final firmware addresses (Thumb bit 0 = 1 for functions) */
-#define FW_SET_BOOT_REASON_ADDR 0x60059eb9u
-#define FW_DO_REBOOT_ADDR       0x60060369u
-#define FW_GET_BLE_MAC_ADDR     0x60065b85u
-#define FW_KVS_GET_STR_ADDR     0x60065eb9u
-#define FW_KVS_SET_STR_ADDR     0x6006615du
 #define FW_BATT_UPDATE_ADDR     0x6007ffd1u
 #define FW_GET_MS_ADDR          0x600d3619u
+#define FW_APP_POST_EVENT_ADDR  0x600d3dd9u
 #define FW_HAPTIC_SET_DUTY_ADDR 0x600d6cf9u
 #define FW_LED_SET_SOLID_ADDR   0x600d8d5bu
-#define FW_DELAY_MS_ADDR        0x6013cef9u
 #define V23_USB_SEND_INPUT_ADDR 0x60142281u
 #define V23_BLE_SEND_INPUT_ADDR 0x601423b1u
-
-/* Unused writable persistent string KVS key (DcsTrack, kid=10, type=0, ro=0, persist=1) */
-#define KVS_KID_BT_PROFILE      10u
 
 #define LP5562_OBJ_ADDR         0x2000a7c4u
 #define HAPTICS_MOTORS_ADDR     0x2001a430u
@@ -27,16 +19,11 @@
 #define V4_BATT_MAGIC           0x42415454u /* "BATT" */
 #define V4_CFG_MAGIC            0x46433456u /* "V4CF" in little-endian bytes */
 
-typedef uint32_t (*fw_set_boot_reason_fn)(uint32_t reason, uint32_t flags, uint32_t extra);
-typedef void     (*fw_do_reboot_fn)(void);
-typedef uint8_t *(*fw_get_ble_mac_fn)(uint8_t *out_mac);
-typedef uint32_t (*fw_kvs_get_str_fn)(uint32_t kid, char *out_buf, uint32_t buf_cap);
-typedef uint32_t (*fw_kvs_set_str_fn)(uint32_t kid, const char *str, uint32_t len);
 typedef void     (*fw_batt_update_fn)(void *batt_srv);
 typedef uint32_t (*fw_get_ms_fn)(void);
+typedef void     (*fw_app_post_event_fn)(uint32_t type, uint32_t state);
 typedef uint32_t (*fw_haptic_set_duty_fn)(void *motor, uint32_t duty);
 typedef uint32_t (*fw_led_set_solid_fn)(void *lp5562, uint32_t r, uint32_t a, uint32_t b, uint32_t w);
-typedef void     (*fw_delay_ms_fn)(uint32_t ms);
 typedef uint32_t (*v23_usb_send_fn)(void *handle, uint32_t ep, const uint8_t *data, uint32_t len);
 typedef uint32_t (*v23_ble_send_fn)(void *hid_srv, void *report_obj);
 
@@ -55,7 +42,7 @@ enum {
     ACT_SNIPER       = 2u, /* Scale right-stick sensitivity while held */
     ACT_CYCLE_LED    = 3u, /* Cycle 4 LED modes (0 -> 1 -> 2 -> 3) */
     ACT_BATTERY      = 4u, /* Show live BQ2742x battery color for 2.5s */
-    ACT_BT_PROFILE   = 5u, /* Switch BLE Profile 1 -> 2 -> 3 (blinks 1x/2x/3x, saves & reboots) */
+    ACT_BT_PAIR      = 5u, /* Disconnect BLE, vibrate & enter orange Bluetooth Pairing Mode (same as Stadia+Y) */
     ACT_HAIR_TRIGGER = 6u, /* Toggle Hair-Triggers ON/OFF (LT/RT instant 100% pull) */
     ACT_ABXY_SWAP    = 7u, /* Toggle Nintendo/Retro A<->B & X<->Y button swap ON/OFF */
 };
@@ -144,65 +131,8 @@ static inline uint32_t fw_get_ms(void) {
     return ((fw_get_ms_fn)FW_GET_MS_ADDR)();
 }
 
-static inline void fw_delay_ms(uint32_t ms) {
-    ((fw_delay_ms_fn)FW_DELAY_MS_ADDR)(ms);
-}
-
 static inline void fw_led_set_solid(uint8_t r, uint8_t a, uint8_t w) {
     ((fw_led_set_solid_fn)FW_LED_SET_SOLID_ADDR)((void *)LP5562_OBJ_ADDR, r, a, 0u, w);
-}
-
-/* Read persisted BLE profile index (0, 1, or 2) from KVS kid=10 ("V4P0".."V4P2"); defaults to 0 */
-static uint32_t v4_get_bt_profile(void) {
-    char buf[8];
-    for (uint32_t i = 0u; i < sizeof(buf); i++) {
-        buf[i] = '\0';
-    }
-    if (((fw_kvs_get_str_fn)FW_KVS_GET_STR_ADDR)(KVS_KID_BT_PROFILE, buf, sizeof(buf)) == 0u &&
-        buf[0] == 'V' && buf[1] == '4' && buf[2] == 'P') {
-        uint32_t slot = (uint32_t)(uint8_t)(buf[3] - '0');
-        if (slot <= 2u) {
-            return slot;
-        }
-    }
-    return 0u;
-}
-
-/*
- * Switch to next Bluetooth device profile (Profile 1 -> 2 -> 3 -> 1), persist in KVS flash,
- * blink LED ring (1x White = Profile 1, 2x Orange = Profile 2, 3x Red = Profile 3),
- * and reboot directly back into active wireless mode (reason=7 wakes immediately on battery).
- */
-static void v4_switch_bt_profile(void) {
-    uint32_t next = (v4_get_bt_profile() + 1u) % 3u;
-    char tag[5];
-    tag[0] = 'V';
-    tag[1] = '4';
-    tag[2] = 'P';
-    tag[3] = (char)('0' + next);
-    tag[4] = '\0';
-    ((fw_kvs_set_str_fn)FW_KVS_SET_STR_ADDR)(KVS_KID_BT_PROFILE, tag, 4u);
-
-    uint8_t br = 0u, ba = 0u, bw = 0u;
-    if (next == 0u) {
-        bw = 220u;                /* Profile 1: 1x Crisp White */
-    } else if (next == 1u) {
-        br = 45u; ba = 255u;      /* Profile 2: 2x Vivid Orange */
-    } else {
-        br = 255u;                /* Profile 3: 3x Vivid Red */
-    }
-
-    fw_led_set_solid(0u, 0u, 0u);
-    fw_delay_ms(90u);
-    for (uint32_t i = 0u; i <= next; i++) {
-        fw_led_set_solid(br, ba, bw);
-        fw_delay_ms(160u);
-        fw_led_set_solid(0u, 0u, 0u);
-        fw_delay_ms(130u);
-    }
-
-    ((fw_set_boot_reason_fn)FW_SET_BOOT_REASON_ADDR)(7u, 0u, 0u);
-    ((fw_do_reboot_fn)FW_DO_REBOOT_ADDR)();
 }
 
 /*
@@ -322,9 +252,14 @@ static uint8_t v4_trigger_action(v4_state_t *st, uint32_t now, uint8_t act) {
             st->feedback_until_ms = 0u;
             return 1u;
 
-        case ACT_BT_PROFILE:
-            v4_switch_bt_profile();
-            return 1u;
+        case ACT_BT_PAIR:
+            /* Yield LED control and post native Stadia+Y pairing event (ApplicationState::PostEvent(1, 8)) */
+            st->connect_ms = now;
+            st->led_initialized = 0u;
+            st->feedback_until_ms = 0u;
+            st->batt_until_ms = 0u;
+            ((fw_app_post_event_fn)FW_APP_POST_EVENT_ADDR)(1u, 8u);
+            return 0u;
 
         case ACT_HAIR_TRIGGER:
             st->hair_trig_on = st->hair_trig_on ? 0u : 1u;
@@ -672,22 +607,6 @@ uint32_t haptic_set_duty_v4(void *motor, uint32_t duty) {
         }
     }
     return ((fw_haptic_set_duty_fn)FW_HAPTIC_SET_DUTY_ADDR)(motor, duty);
-}
-
-/*
- * Hook at 0x6005a758 & 0x6007188a, replacing bl 0x60065b84 (GetRandomBleMac):
- * Offsets LSB of the controller's Random Static BLE MAC for Profile 2 (slot=1) and Profile 3 (slot=2),
- * leaving Profile 1 (slot=0, default) 100% untouched so existing pairings keep working seamlessly.
- */
-uint8_t *get_random_ble_mac_v4(uint8_t *out_mac) {
-    uint8_t *ret = ((fw_get_ble_mac_fn)FW_GET_BLE_MAC_ADDR)(out_mac);
-    if (out_mac) {
-        uint32_t slot = v4_get_bt_profile();
-        if (slot != 0u) {
-            out_mac[0] ^= (uint8_t)slot;
-        }
-    }
-    return ret;
 }
 
 /* Hook at 0x600d7c94 (replacing bl 0x600d8d5a): tint stock Charging LED immediately by battery % */
